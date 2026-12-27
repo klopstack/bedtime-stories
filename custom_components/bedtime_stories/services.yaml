@@ -1,0 +1,21 @@
+tell_story:
+  fields:
+    satellite:
+      required: true
+      selector:
+        entity:
+          domain: assist_satellite
+    topic:
+      example: dragons
+      selector:
+        text:
+    how:
+      selector:
+        select:
+          translation_key: how
+          options: [new, next, continue]
+    person:
+      selector:
+        entity:
+          domain: person
+refresh:

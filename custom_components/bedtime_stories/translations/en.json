@@ -1,0 +1,101 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Bedtime Stories",
+        "description": "Say \"tell me a story\" to a voice assistant, and it plays one from these podcasts. More can be added later.",
+        "data": {
+          "shows": "Shows",
+          "shortest_minutes": "Shortest story",
+          "longest_minutes": "Longest story"
+        },
+        "data_description": {
+          "longest_minutes": "A story about a certain topic can be longer when there is no shorter one. It then says how long it takes."
+        }
+      }
+    },
+    "error": { "lengths": "The shortest must be shorter than the longest." },
+    "abort": { "single_instance_allowed": "Already set up. Add shows on its page." }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Length of a story",
+        "data": {
+          "shortest_minutes": "Shortest story",
+          "longest_minutes": "Longest story"
+        },
+        "data_description": {
+          "longest_minutes": "A story about a certain topic can be longer when there is no shorter one. It then says how long it takes."
+        }
+      }
+    },
+    "error": { "lengths": "The shortest must be shorter than the longest." }
+  },
+  "config_subentries": {
+    "show": {
+      "entry_type": "Show",
+      "initiate_flow": { "user": "Add show", "reconfigure": "Change show" },
+      "step": {
+        "user": {
+          "title": "Add a show",
+          "description": "Listen to a few episodes first. Everything in the feed can be played, except what is explicit, a trailer or news.",
+          "data": {
+            "name": "Name",
+            "feed": "Address of the RSS feed",
+            "shortest_minutes": "Shortest story",
+            "longest_minutes": "Longest story"
+          },
+          "data_description": {
+            "name": "As it should be spoken.",
+            "longest_minutes": "Only when it differs from the other shows."
+          }
+        },
+        "reconfigure": {
+          "title": "Change a show",
+          "description": "Change the name or the address one at a time: with both it counts as another show, and unfinished stories are forgotten.",
+          "data": {
+            "name": "Name",
+            "feed": "Address of the RSS feed",
+            "shortest_minutes": "Shortest story",
+            "longest_minutes": "Longest story"
+          },
+          "data_description": {
+            "name": "As it should be spoken.",
+            "longest_minutes": "Only when it differs from the other shows."
+          }
+        }
+      },
+      "error": {
+        "address": "The address must start with https://",
+        "cannot_read": "No stories found there: {error}",
+        "feed_taken": "Another show has this address.",
+        "lengths": "The shortest must be shorter than the longest.",
+        "name_taken": "Another show has this name."
+      },
+      "abort": { "reconfigure_successful": "Changed." }
+    }
+  },
+  "exceptions": {
+    "not_loaded": { "message": "Bedtime Stories is not set up." }
+  },
+  "selector": {
+    "how": { "options": { "new": "A new story", "next": "The next part", "continue": "Go on with the last story" } }
+  },
+  "services": {
+    "tell_story": {
+      "name": "Tell a story",
+      "description": "Plays a story, as if somebody had asked this voice assistant for one.",
+      "fields": {
+        "satellite": { "name": "Voice assistant", "description": "Where to tell it." },
+        "topic": { "name": "Topic", "description": "One or two words the story is about." },
+        "how": { "name": "Which", "description": "When left out, it asks first whether to go on with an unfinished story." },
+        "person": { "name": "Person", "description": "Who listens, to go on with their last story." }
+      }
+    },
+    "refresh": {
+      "name": "Read the feeds again",
+      "description": "Looks for new episodes now instead of once a day."
+    }
+  }
+}
