@@ -6,7 +6,7 @@ import re
 from collections.abc import Sequence
 from typing import Literal
 
-from .stories import topic_words
+from .stories import topic_words, words
 
 type Choice = Literal["new", "continue", "after", "none", "unclear"]
 
@@ -71,8 +71,9 @@ _AROUND = _SOFT | set(
         "[a-z]+",
         """
         a an one i we you me us d ll s it that this like want would to hear have play choose pick take
-        let think maybe can could do tell read listen about with of and for my again just really mom
+        let think maybe can could do tell read listen about with of and in on for my again just really mom
         mommy mama mum mummy dad daddy papa
+        thank thanks wanna
         """,
     )
 )
@@ -84,14 +85,14 @@ _NOT_A_TITLE = set(
     re.findall(
         "[a-z]+",
         """
-        no not don t never stop skip wait what where who when why how is are was did heard already but
+        no not don t never stop skip wait what where who when why how is are was did had heard already but
         except new other another different else more next something anything any all good night goodnight
         done bye bed sleep home go say said
         """,
     )
 )
 _YOU_PICK = (
-    r"(you (can )?(choose|pick|decide)( one)?( for (me|us))?|surprise( me| us)?|"
+    r"((can )?you (can )?(choose|pick|decide)( one)?( for (me|us))?|surprise( me| us)?|"
     r"any(thing| one| of (them|those|these))?|"
     r"either( one)?|whichever( one)?|whatever( you (like|want))?|all of them|"
     r"(i )?(don t|dont) (care|know|mind)(?! (any|all|either))( which( one)?)?|"
@@ -129,7 +130,11 @@ def _by_number(said: list[str], count: int) -> int | None:
             found.add(next(i for i, n in enumerate(_NUMBERS) if word in n))
         elif word not in _AROUND:
             rest.append(word)
-    if not found and "one" in said and not {"the", "that", "this"} & set(said):  # "I want one"
+    # "I want one", but not "can I pick one".
+    asks = {"pick", "choose", "think"} & set(said) and {"can", "could", "let", "want", "wanna", "have", "like"} & set(
+        said
+    )
+    if not found and "one" in said and not asks and not {"the", "that", "this"} & set(said):
         found = {0}
     if rest or len(found) != 1 or (index := found.pop()) >= count:
         return None
@@ -138,24 +143,38 @@ def _by_number(said: list[str], count: int) -> int | None:
 
 def _by_words(said: list[str], titles: Sequence[str]) -> int | None:
     """The only title with these words, when there are no others."""
-    heard = topic_words(" ".join(word for word in said if word not in _AROUND))
-    if not heard or _NOT_A_TITLE & set(said):
+    rest = [word for word in said if word not in _AROUND]
+    # "I'm sleepy" and "that's scary" are not about a title.
+    if not topic_words(" ".join(rest)) or _NOT_A_TITLE & set(said) or re.search(r"\b(that|it) s\b", " ".join(said)):
         return None
-    fits = [index for index, title in enumerate(titles) if heard <= topic_words(title)]
+    fits = [
+        index
+        for index, title in enumerate(titles)
+        if all(word in _plain(title).split() or (words(word) and words(word) <= words(title)) for word in rest)
+    ]
     return fits[0] if len(fits) == 1 else None
 
 
 def understand_choice(said: str, titles: Sequence[str]) -> int | Literal["other", "none", "unclear"]:
     """Which of the titles, by number or by its words, counted from 0. "other" is none of them, but another one."""
-    s = re.sub(r"^ (what|how) about ", " ", _plain(said))
+    s = re.sub(r"^ (what|how) about | (let s )?go with | (sounds|is) good $", " ", _plain(said))
     # "No, the second one." "No moon" is something else.
-    s = re.sub(r"^ no (?=(the|number|two|three|second|third|last|i want|i said) )", " ", s).replace(" i said ", " ")
+    if len(titles) > 1:  # with one story left it refuses that one
+        s = re.sub(r"^ no (?=(the|number|two|three|second|third|last|i want|i said) )", " ", s).replace(" i said ", " ")
+    if len(titles) == 3:
+        s = s.replace(" middle one ", " second one ")
     whole, besides = _by_title(s, titles)
     if whole is not None and set(besides.split()) <= _AROUND:
         return whole
+    number = r"(one|two|three|first|second|third|last|1|2|3)"
+    if re.search(rf" {number} (one )?(and|or) (the )?{number} ", s):
+        return "unclear"
+    # "We read the first one" was before, "can we read the first one" is now.
+    if re.search(r"(?<! can)(?<! could) (we|i) (just )?read | have read ", s):
+        return "unclear"
     if (index := _by_number(s.split(), len(titles))) is not None:
         return index
-    soft = "|".join(sorted(_SOFT))
+    soft = "|".join(sorted(_SOFT | {"mom", "mommy", "mama", "mum", "mummy", "dad", "daddy", "papa", "thanks"}))
     if re.fullmatch(rf" (({soft}) )*({_YOU_PICK} (({soft}) )*)+", s):
         return 0
     if len(titles) == 1 and re.fullmatch(

@@ -214,3 +214,5 @@ def test_a_named_story_of_another_length():
     ready = s.prepare({"A": s.read("A", xml)}, {"A": (4, 26)})
     assert [x["title"] for x in s.matching(ready, "cat city", [])] == ["Cat City", "The Cat of the City"]
     assert [x["title"] for x in s.matching(ready, "cats", [])] == ["The Cat of the City"]
+    # Also when it was told.
+    assert s.matching(ready, "cat city", ["A/catcity/1/1"])[0]["title"] == "Cat City"

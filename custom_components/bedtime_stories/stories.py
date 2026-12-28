@@ -278,13 +278,7 @@ def matching(stories: Stories, topic: str, played: Sequence[str], rng: random.Ra
                 (3, all(any(w in story["all_words"] for w in some) for some in near)),
             ):
                 if there and (story["fits"] == fits or title == _plain(topic)):
-                    order = (
-                        not named(story, topic),
-                        told.get(story["id"], -1),
-                        title != _plain(topic),
-                        rank,
-                        rng.random(),
-                    )
+                    order = (title != _plain(topic), told.get(story["id"], -1), rank, rng.random())
                     if title not in found or order < found[title][0]:
                         found[title] = order, story
                     break
