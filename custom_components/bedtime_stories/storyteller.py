@@ -44,16 +44,24 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .answers import understand, understand_choice
-from .book import Book, How, NoStory, Offer, Pick, rename
+from .book import NOBODY, Book, How, NoStory, Offer, Pick, rename
 from .const import (
+    CONF_AGE,
+    CONF_ALSO,
     CONF_FEED,
     CONF_LONGEST,
+    CONF_NEVER,
+    CONF_OTHERS_AGE,
+    CONF_PERSON,
+    CONF_RATING,
     CONF_SHORTEST,
     DEFAULT_LONGEST,
     DEFAULT_SHORTEST,
     DOMAIN,
+    SUBENTRY_LISTENER,
     SUBENTRY_SHOW,
 )
+from .listeners import Listener
 from .sentences import SENTENCES
 from .session import After, Session
 from .speakers import async_autoplay, async_player, async_satellite, async_who
@@ -156,10 +164,25 @@ class Storyteller:
         """The shows by name."""
         return {entry.title: dict(entry.data) for entry in self.entry.get_subentries_of_type(SUBENTRY_SHOW)}
 
+    def _who_may_hear(self) -> Callable[[str, str], bool]:
+        """Read the settings once: a change of them loads the entry again."""
+        ratings = {name: show.get(CONF_RATING, 0) for name, show in self.shows.items()}
+        names = {show.subentry_id: show.title for show in self.entry.get_subentries_of_type(SUBENTRY_SHOW)}
+        listeners = {
+            listener.data[CONF_PERSON]: Listener(
+                listener.data[CONF_AGE],
+                *({names[i] for i in listener.data.get(key, ()) if i in names} for key in (CONF_ALSO, CONF_NEVER)),
+            )
+            for listener in self.entry.get_subentries_of_type(SUBENTRY_LISTENER)
+        }
+        others = Listener(self.entry.options.get(CONF_OTHERS_AGE, 0))
+        return lambda who, show: listeners.get(who, others).may_hear(show, ratings.get(show, 0))
+
     async def async_start(self) -> None:
         """Take up what was saved, and listen."""
         saved = await self._store.async_load() or {}
         self.book = Book(saved.get("played"), saved.get("places"))
+        self.book.may_hear = self._who_may_hear()
         shows = self.shows
         renamed = False
         listed = await self._story_store.async_load() or {}
@@ -307,7 +330,9 @@ class Storyteller:
         if how is None and not topic and can_ask and (offer := self.book.offer(who, satellite)):
             self._background(self._async_ask(satellite, who, offer, context))
             return asking
-        if not any(self.book.stories.values()):
+        mine = self.book.stories_for(who)
+        # Reading them again does not help somebody for whom there is no show.
+        if not any(mine.values()) and (mine or not self.book.stories):
             await self.async_refresh()
         may_choose = how in (None, "new") and can_ask and not speak
         if may_choose and (choices := self.book.choices(who, satellite, topic)):
@@ -324,6 +349,10 @@ class Storyteller:
         try:
             pick = self.book.pick(who, satellite, how, topic)
         except NoStory as err:
+            if err.why == "shows":
+                if who == NOBODY:
+                    return "I can't tell who is talking, and I don't have stories for everybody.", None
+                return "I don't have stories for you yet.", None
             if err.why == "topic" and topic:
                 return f"I don't have a story about {topic}. Say, tell me a story, for a different one.", None
             if err.why == "next":

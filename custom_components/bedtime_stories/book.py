@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime
 import secrets
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -20,9 +21,9 @@ type How = Literal["new", "continue", "next", "after"]
 
 
 class NoStory(Exception):
-    """There is none: for this topic, no next part, nothing to go on with, or no feed could be read."""
+    """There is none: for this topic, no next part, nothing to go on with, no feed could be read, no show for them."""
 
-    def __init__(self, why: Literal["topic", "next", "continue", "feeds"]) -> None:
+    def __init__(self, why: Literal["topic", "next", "continue", "feeds", "shows"]) -> None:
         """Keep the reason."""
         super().__init__(why)
         self.why = why
@@ -70,6 +71,7 @@ class Book:
     def __init__(self, played: list[str] | None = None, places: dict[str, dict[str, Any]] | None = None) -> None:
         """Start with what was saved."""
         self.stories: Stories = {}
+        self.may_hear: Callable[[str, str], bool] = lambda _who, _show: True
         self.played = played or []
         self.places = places or {}
 
@@ -87,7 +89,14 @@ class Book:
             return here
         return mine
 
-    def _story(self, place: dict[str, Any]) -> Story | None:
+    def stories_for(self, who: str) -> Stories:
+        """Those of the shows this person may hear."""
+        return {show: stories for show, stories in self.stories.items() if self.may_hear(who, show)}
+
+    def _story(self, who: str, place: dict[str, Any]) -> Story | None:
+        """What was heard there. None when it is not for this person: another one can have listened on this speaker."""
+        if not self.may_hear(who, place["show"]):
+            return None
         return next((s for s in self.stories.get(place["show"], []) if s["id"] == place["id"]), None)
 
     def _pending(
@@ -99,7 +108,11 @@ class Book:
         """
         for key in sorted(self._keys(who, where), key=lambda k: -(self._newest(k, where) or {}).get("at", 0)):
             place = self._newest(key, where)
-            if not place or time.time() - place["at"] > OFFER_DAYS * 86400 or (story := self._story(place)) is None:
+            if (
+                not place
+                or time.time() - place["at"] > OFFER_DAYS * 86400
+                or (story := self._story(who, place)) is None
+            ):
                 continue
             if place["heard"]:
                 if story := following(story, self.stories):
@@ -122,7 +135,7 @@ class Book:
         story, _, _ = self._pending(who, where)
         if not wanted or (story and wanted <= story["title_words"]):  # goes on with that one
             return []
-        found = matching(self.stories, topic, self.played)
+        found = matching(self.stories_for(who), topic, self.played)
         return found if len(found) > 1 and not named(found[0], topic) else []
 
     def pick_story(self, story: Story, who: str, where: str) -> Pick:
@@ -136,7 +149,10 @@ class Book:
         next part of the last serial, also when the last one was not finished. after: the part after the one that was
         offered, or that one when there is none.
         """
-        if not any(self.stories.values()):
+        stories = self.stories_for(who)
+        if self.stories and not stories:
+            raise NoStory("shows")
+        if not any(stories.values()):
             raise NoStory("feeds")
         refused = None
         story, stopped, key = self._pending(who, where)
@@ -144,7 +160,7 @@ class Book:
             story, stopped, key = self._pending(who, where, asked=True)
         elif how == "next":
             serial = self._newest(self._keys(who, where)[0], where)
-            last = self._story(serial) if serial else None
+            last = self._story(who, serial) if serial else None
             if serial and last:
                 # Hardly begun, or it did not start: that one is still the next.
                 begun = serial["heard"] or serial.get("stopped", 0) >= BEGUN
@@ -160,7 +176,7 @@ class Book:
             if not (story and wanted and wanted <= story["title_words"]):
                 if story and not wanted:
                     refused = key
-                story, stopped = choose(self.stories, topic, self.played, datetime.date.today().month), None
+                story, stopped = choose(stories, topic, self.played, datetime.date.today().month), None
         if story is None:
             raise NoStory({"new": "topic", "next": "next"}.get(how, "continue"))
         return self._pick(story, stopped or 0, who, where, tell_length=how == "new", refused=refused)
@@ -171,6 +187,8 @@ class Book:
         token = secrets.token_hex(8)
         serial = bool(following(story, self.stories) or story["part"] > 1 or story["volume"] > 1)
         start = stopped - BACK if stopped >= BEGUN else 0
+        # What not everybody may hear does not take the place of a voice that is not recognized.
+        names = {who, where} if self.may_hear(NOBODY, story["show"]) else {who}
         return Pick(
             url=story["url"],
             title=spoken(story, self.stories),
@@ -180,7 +198,7 @@ class Book:
             start=start,
             token=token,
             note={
-                "names": sorted({who, where} - {NOBODY}),
+                "names": sorted(names - {NOBODY}),
                 "serial": serial,
                 "refused": refused,
                 "place": {

@@ -225,3 +225,50 @@ def test_not_offered_for_ever(book, monkeypatch):
     later = time.time() + 31 * 86400
     monkeypatch.setattr(time, "time", lambda: later)
     assert book.offer("anna", "sat") is None
+
+
+def test_only_what_this_person_may_hear(book):
+    book.may_hear = lambda who, show: who == "anna" or show == "B"
+    assert {book.listen("tom", "sat", "new") for _ in range(20)} == {"Whole"}
+    assert book.listen("tom", "sat", "new", "barn") == "topic"
+    # Anna's story on this speaker is nothing for a voice that was not recognized.
+    book.stop(500, "anna", "sat", "new", "barn")
+    assert book.offer("anna", "sat")
+    assert book.offer("nobody", "sat") is None
+    assert (book.listen("nobody", "sat", "continue"), book.listen("nobody", "sat", "next")) == ("continue", "next")
+    assert book.pick("anna", "sat", "continue").start == 470
+
+
+def test_nothing_for_this_person(book):
+    book.may_hear = lambda who, _show: who == "anna"
+    assert (book.listen("tom", "sat", "new"), book.listen("tom", "sat", "continue")) == ("shows", "shows")
+    book.stories = {"A": []}
+    assert (book.listen("anna", "sat", "new"), book.listen("tom", "sat", "new")) == ("feeds", "shows")
+
+
+def test_a_place_comes_back_when_the_show_is_on_again(book):
+    book.stop(500, "anna", "sat", "new", "barn")
+    book.may_hear = lambda _who, show: show == "B"
+    assert book.offer("anna", "sat") is None
+    book.may_hear = lambda *_: True
+    assert book.offer("anna", "sat").title == "The Barn"
+
+
+def test_choices_only_of_shows_for_this_person(book):
+    book.stories = ready(
+        A=[story("Red Fox"), story("Old Fox")], B=[story("Blue Fox", "B"), story("Fox Den", "B"), story("Hen", "B")]
+    )
+    book.may_hear = lambda who, show: who == "anna" or show == "B"
+    assert {s["title"] for s in book.choices("tom", "sat", "fox")} == {"Blue Fox", "Fox Den"}
+    assert len(book.choices("anna", "sat", "fox")) == 4
+    book.may_hear = lambda who, show: who == "anna" or show != "B"
+    assert {s["title"] for s in book.choices("tom", "sat", "fox")} == {"Red Fox", "Old Fox"}
+
+
+def test_a_story_not_for_everybody_leaves_the_place_of_the_speaker(book):
+    book.stories = ready(A=[story("Dragon")], B=[story("Whole", "B")])
+    book.may_hear = lambda who, show: who == "anna" or show == "B"
+    book.stop(400, "nobody", "sat", "new", "whole")
+    book.stop(500, "anna", "sat", "new", "dragon")
+    assert book.pick("nobody", "sat", "continue").start == 370
+    assert book.pick("anna", "sat", "continue").title == "Dragon"
