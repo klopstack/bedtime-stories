@@ -24,7 +24,7 @@ LAST_MINUTE = 60  # thanks and names: from here on it counts as heard
 END = 1.5  # stop this many seconds before the end, or the player's autoplay starts something
 NEARLY = 5  # something else that starts with so little left is autoplay, not a person
 GAP = 15  # seconds of silence that can be between the end and autoplay
-LATE = 600  # seconds in which a story that was asked for can still start
+LATE = 600  # seconds in which a story that was asked for can still start, or go on where nobody can tell what plays
 MISSED = 600  # so long after the end, when Home Assistant was restarted meanwhile, it can still be autoplay
 FRESH = 15  # seconds: a story that is further was already playing before
 SAVE_EVERY = 120  # seconds, for a power cut
@@ -83,7 +83,8 @@ class Session:
         self.player, self.token, self.url = player, token, url
         self.start_at, self.expected = start, expected  # expected: the length in the feed
         self.loading = loading  # it did not play yet
-        self.title = title  # only for a player that does not tell the address of what it plays
+        # Only for a player that does not tell the address of what it plays; "" when it tells no title either.
+        self.title = title
         self.position, self.at, self.duration, self.heard = position, at, duration, heard
         # The last place that is certain, while the speaker is not there. It may have gone on, or not.
         self._known = known
@@ -198,7 +199,7 @@ class Session:
         content, title = state.attributes.get(ATTR_MEDIA_CONTENT_ID), state.attributes.get(ATTR_MEDIA_TITLE)
         if content:
             return self.url in str(content)
-        return self.title is not None and title == self.title
+        return self.title is not None and (title or "") == self.title
 
     def _starts(self, state: State) -> bool:
         """Whether the story that was asked for plays now."""
@@ -215,6 +216,8 @@ class Session:
             position = float(state.attributes.get(ATTR_MEDIA_POSITION) or 0)
             measured = state.attributes.get(ATTR_MEDIA_POSITION_UPDATED_AT)
             return position + (max(0, _now() - measured.timestamp()) if measured else 0) < FRESH
+        if not state.attributes.get(ATTR_MEDIA_TITLE):  # it tells nothing, so its word has to do
+            return self.accepted and _now() - self._told_at < SOON
         # A player that does not tell the address: something else than before, just after it was told to play this.
         return _now() - self._told_at < SOON and self._is_new(state)
 
@@ -232,7 +235,7 @@ class Session:
             if state is not None and state.state == MediaPlayerState.PLAYING and self._starts(state):
                 self.loading = False
                 if not state.attributes.get(ATTR_MEDIA_CONTENT_ID):
-                    self.title = state.attributes.get(ATTR_MEDIA_TITLE)
+                    self.title = state.attributes.get(ATTR_MEDIA_TITLE) or ""
                 self._take(state)
                 if self.start_at:
                     self._known = self.start_at  # until the player got there
@@ -304,7 +307,7 @@ class Session:
         now = _now()
         if self._silent_since is None:
             self._silent_since = now
-        wait = GAP if self._over is not None else LATE if self.loading else GIVE_UP
+        wait = GAP if self._over is not None else LATE if self.loading or self.title == "" else GIVE_UP
         self._timer = async_call_later(self.hass, max(0.2, self._silent_since + wait - now), self._give_up)
 
     @callback

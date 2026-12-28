@@ -755,6 +755,51 @@ async def test_which_speaker(hass, house):
     assert house.entry.runtime_data.book.played == []
 
 
+async def test_a_renamed_satellite_keeps_its_player(hass, house):
+    """Its own player gets the new name, too. The one in Music Assistant does not."""
+    from custom_components.bedtime_stories.speakers import async_player
+
+    entities, devices = er.async_get(hass), dr.async_get(hass)
+    device_id = entities.async_get(SATELLITE).device_id
+    own = entities.async_get_or_create("media_player", "esphome", "own", suggested_object_id="own")
+    entities.async_update_entity(own.entity_id, device_id=device_id)
+    house.speaker.set("idle", friendly_name="Bedroom")
+    mine = Speaker(hass, own.entity_id)
+    mine.set("idle", friendly_name="Bedroom")
+    assert async_player(hass, SATELLITE) == PLAYER
+    devices.async_update_device(device_id, name_by_user="Anna's Speaker")
+    mine.set("idle", friendly_name="Anna's Speaker")
+    assert async_player(hass, SATELLITE) == PLAYER
+    house.speaker.set("unavailable", friendly_name="Bedroom")
+    assert async_player(hass, SATELLITE) == own.entity_id
+    house.speaker.set("off", friendly_name="Bedroom")
+    assert async_player(hass, SATELLITE) == own.entity_id
+    house.speaker.set("idle", friendly_name="Bedroom")
+    # Named after another player on purpose.
+    Speaker(hass, "media_player.tv").set("idle", friendly_name="TV")
+    devices.async_update_device(device_id, name_by_user="TV")
+    assert async_player(hass, SATELLITE) == "media_player.tv"
+
+
+@pytest.mark.parametrize("before", ["idle", "playing"])
+async def test_a_player_that_tells_nothing(hass, house, before):
+    """No address and no title: a voice satellite's own player. It says "playing", and that is all."""
+    speaker = house.speaker
+    speaker.plays = lambda url, position=0, state="playing": speaker.set(state)
+    speaker.set(before)
+    await house.say("tell me a story")
+    await house.wait(400)
+    assert house.said == [] and speaker.played == [ONE]
+    speaker.set("paused")
+    await house.wait(5)
+    teller = house.entry.runtime_data
+    assert teller.book.offer("nobody", SATELLITE).unfinished
+    assert 380 < teller.book.places[SATELLITE]["stopped"] < 420
+    # What it plays much later is something else.
+    await house.wait(700)
+    assert not teller.sessions
+
+
 async def test_the_action(hass, house):
     data = {"satellite": SATELLITE, "topic": "fox", "person": "person.anna"}
     got = await hass.services.async_call("bedtime_stories", "tell_story", data, blocking=True, return_response=True)

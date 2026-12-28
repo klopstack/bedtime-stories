@@ -37,8 +37,9 @@ def async_satellite(hass: HomeAssistant, satellite: str | None, device_id: str |
 def async_player(hass: HomeAssistant, satellite: str) -> str | None:
     """The media player for this satellite.
 
-    The one in the label "Plays on: NAME" of its device, else the one with the same name as the device, else the
-    satellite's own. A Music Assistant player wins over another with the same name, because it can go on in the middle.
+    The one in the label "Plays on: NAME" of its device, else the one with the same name as the device, now or before it
+    was renamed, else the satellite's own. A Music Assistant player wins over another with the same name, because it can go on in the
+    middle.
     """
     entities = er.async_get(hass)
     entry = entities.async_get(satellite)
@@ -48,7 +49,9 @@ def async_player(hass: HomeAssistant, satellite: str) -> str | None:
     labels = lr.async_get(hass)
     names = [label.name for label_id in sorted(device.labels) if (label := labels.async_get_label(label_id))]
     labelled = next((found[1] for name in names if (found := LABEL.match(name))), None)
-    wanted = _plain(labelled or device.name_by_user or device.name)
+    # A renamed satellite keeps its player: only one of the two was renamed.
+    names = [labelled] if labelled else [device.name_by_user, device.name]
+    wanted = [plain for name in names if (plain := _plain(name))]
 
     usable = []
     for state in hass.states.async_all(PLAYER_DOMAIN):
@@ -66,14 +69,20 @@ def async_player(hass: HomeAssistant, satellite: str) -> str | None:
             state.entity_id,
         )
         usable.append((rank, state, own))
-    usable.sort(key=lambda found: found[0])
-    for _, state, _own in usable:
-        if wanted and _plain(state.name) == wanted:
-            return state.entity_id
+    # The satellite's own player was renamed with it, so its name says nothing. It is the last choice, unless the others
+    # are off.
+    found = []
+    for rank, state, own in usable:
+        name, is_own = _plain(state.name), own is not None and own.device_id == device.id
+        if name in wanted and (labelled or not is_own):
+            found.append(((rank[0], wanted.index(name), *rank[1:]), state.entity_id))
+        elif is_own and not labelled:
+            found.append(((rank[0], len(wanted), *rank[1:]), state.entity_id))
+    if found:
+        return min(found)[1]
     if labelled:
         _LOGGER.warning("No media player called %s is available, as the label of %s says", labelled, satellite)
-        return None
-    return next((state.entity_id for _, state, own in usable if own and own.device_id == device.id), None)
+    return None
 
 
 @callback
