@@ -123,7 +123,7 @@ related:
   christmas: [santa, reindeer, sleigh, nutcracker]
   santa: [reindeer, sleigh]
   hanukkah: [menorah, dreidel]
-  holiday: [christmas, halloween, easter, hanukkah, thanksgiving, valentine]
+  holiday: [christmas, halloween, easter, hanukkah, thanksgiving]
 
   # At home and at school
   sibling: [brother, sister, twin]

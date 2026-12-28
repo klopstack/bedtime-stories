@@ -309,6 +309,7 @@ def test_topics_yaml():
     text = Path(s.__file__).with_name("topics.yaml").read_text(encoding="utf-8")
     topics = yaml.safe_load(text)
     assert set(topics) == {"same", "related"}
+    assert all(isinstance(group, list) for group in [*topics["same"], *topics["related"].values()])  # the brackets
     assert all(isinstance(topic, str) for topic in topics["related"])  # not off, no and the like
     assert all(isinstance(word, str) for group in [*topics["same"], *topics["related"].values()] for word in group)
     same = [word for group in topics["same"] for word in s.words(" ".join(group))]
