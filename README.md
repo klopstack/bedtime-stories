@@ -31,7 +31,8 @@ the address of their RSS feed.
 
 ## Which speaker plays
 
-The media player with the same name as the satellite's device, Music Assistant's first. The name from before it was renamed counts, too. To use another one, give the satellite's device a
+The media player with the same name as the satellite's device, Music Assistant's first. The name from before it was renamed counts, too: after moving a satellite to
+another room, give it the label below if a player still has its old name. To use another one, give the satellite's device a
 label "Plays on: NAME", with the name of the media player.
 
 ## Silence after the story

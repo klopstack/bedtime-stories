@@ -69,15 +69,16 @@ def async_player(hass: HomeAssistant, satellite: str) -> str | None:
             state.entity_id,
         )
         usable.append((rank, state, own))
-    # The satellite's own player was renamed with it, so its name says nothing. It is the last choice, unless the others
-    # are off.
+    # The satellite's own player was renamed with it, so its name says nothing: it comes after the others, unless those
+    # are off. With another name it is only for when there is nothing else.
     found = []
     for rank, state, own in usable:
         name, is_own = _plain(state.name), own is not None and own.device_id == device.id
-        if name in wanted and (labelled or not is_own):
-            found.append(((rank[0], wanted.index(name), *rank[1:]), state.entity_id))
+        if name in wanted:
+            place = len(wanted) if is_own and not labelled else wanted.index(name)
+            found.append(((False, rank[0], place, *rank[1:]), state.entity_id))
         elif is_own and not labelled:
-            found.append(((rank[0], len(wanted), *rank[1:]), state.entity_id))
+            found.append(((True, rank[0], 0, *rank[1:]), state.entity_id))
     if found:
         return min(found)[1]
     if labelled:

@@ -775,10 +775,35 @@ async def test_a_renamed_satellite_keeps_its_player(hass, house):
     house.speaker.set("off", friendly_name="Bedroom")
     assert async_player(hass, SATELLITE) == own.entity_id
     house.speaker.set("idle", friendly_name="Bedroom")
+    # Its own player has another name: only when there is nothing else.
+    devices.async_update_device(device_id, name_by_user=None)
+    mine.set("idle", friendly_name="Bedroom Media Player")
+    house.speaker.set("off", friendly_name="Bedroom")
+    assert async_player(hass, SATELLITE) == PLAYER
+    house.speaker.set("unavailable", friendly_name="Bedroom")
+    assert async_player(hass, SATELLITE) == own.entity_id
+    house.speaker.set("idle", friendly_name="Bedroom")
     # Named after another player on purpose.
     Speaker(hass, "media_player.tv").set("idle", friendly_name="TV")
     devices.async_update_device(device_id, name_by_user="TV")
     assert async_player(hass, SATELLITE) == "media_player.tv"
+
+
+@pytest.mark.parametrize("address", [True, False])
+async def test_a_player_that_tells_it_a_moment_later(hass, house, address):
+    speaker = house.speaker
+    plays, speaker.tells_address = speaker.plays, address
+    speaker.plays = lambda url, position=0, state="playing": speaker.set(state)
+    await house.say("tell me a story")
+    await house.wait(1, 1)
+    plays(ONE, 1)
+    await house.wait(300)
+    session = house.entry.runtime_data.sessions[-1]
+    assert not session.aside and session.place == pytest.approx(301, abs=3)
+    # A long pause is still a pause.
+    plays(ONE, 301, "paused")
+    await house.wait(900)
+    assert house.entry.runtime_data.sessions == [session]
 
 
 @pytest.mark.parametrize("seek", [True, False])

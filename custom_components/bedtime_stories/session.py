@@ -222,6 +222,14 @@ class Session:
         # A player that does not tell the address: something else than before, just after it was told to play this.
         return _now() - self._told_at < SOON and self._is_new(state)
 
+    def _learn(self, state: State) -> None:
+        """Some players say a moment later what they play."""
+        if content := state.attributes.get(ATTR_MEDIA_CONTENT_ID):
+            if self.url in str(content):
+                self.title = None
+        elif (title := state.attributes.get(ATTR_MEDIA_TITLE)) and _now() - self._told_at < SOON:
+            self.title = title
+
     def may_be(self, state: State) -> bool:
         """Whether this is the story that was asked for, and not autoplay after the one before."""
         return self.loading and self._starts(state)
@@ -248,6 +256,8 @@ class Session:
             else:
                 self._wait()
             return
+        if self.title == "" and state is not None and state.state == MediaPlayerState.PLAYING:
+            self._learn(state)
         if not _known(state):
             if self._known is None:
                 self._known = self.place
