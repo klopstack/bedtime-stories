@@ -37,8 +37,9 @@ def async_satellite(hass: HomeAssistant, satellite: str | None, device_id: str |
 def async_player(hass: HomeAssistant, satellite: str) -> str | None:
     """The media player for this satellite.
 
-    The one in the label "Plays on: NAME" of its device, else the one with the same name as the device, else the
-    satellite's own. A Music Assistant player wins over another with the same name, because it can go on in the middle.
+    The one in the label "Plays on: NAME" of its device, else the one with the same name as the device, now or before it
+    was renamed, else the satellite's own. A Music Assistant player wins over another with the same name, because it can
+    go on in the middle.
     """
     entities = er.async_get(hass)
     entry = entities.async_get(satellite)
@@ -67,13 +68,22 @@ def async_player(hass: HomeAssistant, satellite: str) -> str | None:
         )
         usable.append((rank, state, own))
     usable.sort(key=lambda found: found[0])
-    for _, state, _own in usable:
-        if wanted and _plain(state.name) == wanted:
-            return state.entity_id
+
+    def is_own(entity: er.RegistryEntry | None) -> bool:
+        return entity is not None and entity.device_id == device.id
+
+    named = [found for found in usable if wanted and _plain(found[1].name) == wanted]
+    before = _plain(device.name)
+    if not labelled and before and before != wanted and all(is_own(own) for _, _, own in named):
+        # The satellite was renamed, and its own player with it. The one in Music Assistant still has the old name.
+        old = [found for found in usable if _plain(found[1].name) == before and not is_own(found[2])]
+        named = sorted(old + named, key=lambda found: (found[0][0], is_own(found[2]), found[0]))
+    if named:
+        return named[0][1].entity_id
     if labelled:
         _LOGGER.warning("No media player called %s is available, as the label of %s says", labelled, satellite)
         return None
-    return next((state.entity_id for _, state, own in usable if own and own.device_id == device.id), None)
+    return next((state.entity_id for _, state, own in usable if is_own(own)), None)
 
 
 @callback

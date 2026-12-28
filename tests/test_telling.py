@@ -755,6 +755,104 @@ async def test_which_speaker(hass, house):
     assert house.entry.runtime_data.book.played == []
 
 
+async def test_a_renamed_satellite_keeps_its_player(hass, house):
+    """Its own player gets the new name, too. The one in Music Assistant does not."""
+    from custom_components.bedtime_stories.speakers import async_player
+
+    entities, devices = er.async_get(hass), dr.async_get(hass)
+    device_id = entities.async_get(SATELLITE).device_id
+    own = entities.async_get_or_create("media_player", "esphome", "own", suggested_object_id="own")
+    entities.async_update_entity(own.entity_id, device_id=device_id)
+    house.speaker.set("idle", friendly_name="Bedroom")
+    mine = Speaker(hass, own.entity_id)
+    mine.set("idle", friendly_name="Bedroom")
+    assert async_player(hass, SATELLITE) == PLAYER
+    devices.async_update_device(device_id, name_by_user="Anna's Speaker")
+    mine.set("idle", friendly_name="Anna's Speaker")
+    assert async_player(hass, SATELLITE) == PLAYER
+    house.speaker.set("unavailable", friendly_name="Bedroom")
+    assert async_player(hass, SATELLITE) == own.entity_id
+    house.speaker.set("off", friendly_name="Bedroom")
+    assert async_player(hass, SATELLITE) == own.entity_id
+    house.speaker.set("idle", friendly_name="Bedroom")
+    # Its own player has another name: only when there is nothing else.
+    devices.async_update_device(device_id, name_by_user=None)
+    mine.set("idle", friendly_name="Bedroom Media Player")
+    house.speaker.set("off", friendly_name="Bedroom")
+    assert async_player(hass, SATELLITE) == PLAYER
+    house.speaker.set("unavailable", friendly_name="Bedroom")
+    assert async_player(hass, SATELLITE) == own.entity_id
+    house.speaker.set("idle", friendly_name="Bedroom")
+    # Another player with the same name, and no rename: as it was sorted.
+    house.speaker.set("unavailable", friendly_name="Bedroom")
+    mine.set("idle", friendly_name="Bedroom")
+    Speaker(hass, "media_player.zz_cast").set("idle", friendly_name="Bedroom")
+    assert async_player(hass, SATELLITE) == own.entity_id
+    # Moved: the one with the new name wins, also when it is off.
+    Speaker(hass, "media_player.office").set("off", friendly_name="Office")
+    devices.async_update_device(device_id, name_by_user="Office")
+    assert async_player(hass, SATELLITE) == "media_player.office"
+    # Named after another player on purpose.
+    Speaker(hass, "media_player.tv").set("idle", friendly_name="TV")
+    devices.async_update_device(device_id, name_by_user="TV")
+    assert async_player(hass, SATELLITE) == "media_player.tv"
+
+
+@pytest.mark.parametrize("seek", [True, False])
+@pytest.mark.parametrize("address", [True, False])
+async def test_a_player_that_tells_it_a_moment_later(hass, house, address, seek):
+    speaker = house.speaker
+    if not seek:
+        speaker.features = MediaPlayerEntityFeature.PLAY_MEDIA | MediaPlayerEntityFeature.PAUSE
+    plays, speaker.tells_address = speaker.plays, address
+    speaker.plays = lambda url, position=0, state="playing": speaker.set(state)
+    await begin(hass, house, "new")
+    await hass.async_block_till_done()
+    plays(ONE, 1)
+    await house.wait(300)
+    session = house.entry.runtime_data.sessions[-1]
+    assert not session.aside and session.place == pytest.approx(301, abs=3)
+    # A long pause is still a pause.
+    plays(ONE, 301, "paused")
+    await house.wait(900)
+    assert house.entry.runtime_data.sessions == [session]
+    if seek:  # it is sent to the place only when it plays the story
+        speaker.calls.clear()
+        await begin(hass, house, "continue")
+        await hass.async_block_till_done()
+        assert speaker.services == ["play_media"]
+        speaker.plays = plays
+        plays(ONE, 0)
+        await house.wait(2, 1)
+        assert speaker.calls[-1] == ("media_seek", pytest.approx(271, abs=3))
+
+
+@pytest.mark.parametrize("before", ["idle", "playing"])
+async def test_a_player_that_tells_nothing(hass, house, before):
+    """No address and no title: a voice satellite's own player. It says "playing", and that is all."""
+    speaker = house.speaker
+    speaker.features = MediaPlayerEntityFeature.PLAY_MEDIA | MediaPlayerEntityFeature.PAUSE
+    speaker.plays = lambda url, position=0, state="playing": speaker.set(state)
+    speaker.set(before)
+    await house.say("tell me a story")
+    await house.wait(400)
+    assert house.said == [] and speaker.played == [ONE]
+    speaker.set("paused")
+    await house.wait(5)
+    teller = house.entry.runtime_data
+    assert teller.book.offer("nobody", SATELLITE).unfinished
+    assert 380 < teller.book.places[SATELLITE]["stopped"] < 420
+    # On with it: from the beginning, because it cannot go to a place.
+    assert await house.say("keep going with the story") == "Playing The Barn, part 1, from A."
+    await house.wait(200)
+    speaker.set("paused")
+    await house.wait(5)
+    assert 180 < teller.book.places[SATELLITE]["stopped"] < 220
+    # What it plays much later is something else.
+    await house.wait(700)
+    assert not teller.sessions
+
+
 async def test_the_action(hass, house):
     data = {"satellite": SATELLITE, "topic": "fox", "person": "person.anna"}
     got = await hass.services.async_call("bedtime_stories", "tell_story", data, blocking=True, return_response=True)

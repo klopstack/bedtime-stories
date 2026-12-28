@@ -19,7 +19,8 @@ class TellStoryTool(Tool):
     title = "Tell a bedtime story"
     description = (
         "Plays a real story for children, told by a narrator. Use it whenever somebody wants to hear a story, with or "
-        "without a topic. Never tell a story yourself, unless the user asks you to make one up or invent one. "
+        "without a topic. Never use it when somebody wants a story to stop or to end. "
+        "Never tell a story yourself, unless the user asks you to make one up or invent one. "
         "Then tell the user what the message in the result says, and nothing else."
     )
     parameters = probatio.Schema(
@@ -29,7 +30,7 @@ class TellStoryTool(Tool):
             ): str,
             probatio.Optional(
                 "how",
-                description="continue to go on with the story they heard last time, next only for its next part, "
+                description="continue only to go on with the story they heard last time, next only for its next part, "
                 "new when they ask for a new or a different one. Leave out otherwise",
             ): probatio.In(["new", "next", "continue"]),
         }
