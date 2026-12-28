@@ -4,6 +4,7 @@ import random
 from pathlib import Path
 
 import pytest
+import yaml
 
 from custom_components.bedtime_stories import stories as s
 
@@ -226,3 +227,95 @@ def test_the_feed_of_story_narrator():
     assert found["url"] == "http://nas.local/stories/the-story-of-miss-moppet.mp3"
     assert found["seconds"] == 126
     assert "Beatrix Potter" in found["about"]
+
+
+@pytest.mark.parametrize(
+    ("topic", "title"),
+    [
+        ("wolves", "The Wolf"),
+        ("a wolf", "Three Wolves"),
+        ("mice", "The Mouse"),
+        ("soccer", "The Football"),
+        ("a spaceship", "The Rocket"),
+        ("space", "The Spaceship"),
+        ("farm animals", "The Cow"),
+        ("birds", "The Owl"),
+        ("cookies", "Two Cookies"),
+        ("baking", "Two Cookies"),
+        ("something scary", "The Zombies"),
+        ("winter", "A Snowman"),
+        ("grandma", "The Grandmother"),
+    ],
+)
+def test_related_topics(topic, title):
+    ready = s.prepare({"A": s.read("A", feed(item(title), item("Something Else")))}, {"A": (4, 26)})
+    assert [x["title"] for x in s.matching(ready, topic, [])] == [title]
+
+
+@pytest.mark.parametrize(
+    ("topic", "title"),
+    [
+        ("a rocket", "The Moon"),  # only the other way round
+        ("an owl", "The Bird"),
+        ("a cow", "The Farm"),
+        ("autumn", "Ann Falls Off Her Bike"),
+        ("fire", "The Truck"),
+        ("baking", "Cookie Is At The Vet"),
+        ("rain", "Puddles the Skunk"),
+    ],
+)
+def test_not_related(topic, title):
+    ready = s.prepare({"A": s.read("A", feed(item(title)))}, {"A": (4, 26)})
+    assert s.matching(ready, topic, []) == []
+
+
+def test_related_only_in_its_season():
+    xml = feed(item("The Halloween Party"), item("The Santa Puppy"))
+    ready = s.prepare({"A": s.read("A", xml)}, {"A": (4, 26)})
+
+    def titles(topic, month):
+        return {x["title"] for x in s.matching(ready, topic, [], month=month)}
+
+    assert titles("something scary", 4) == set()
+    assert titles("something scary", 10) == {"The Halloween Party"}
+    # Asked for by name it is there all year.
+    assert titles("halloween", 4) == {"The Halloween Party"}
+    assert titles("christmas", 6) == titles("xmas", 6) == {"The Santa Puppy"}
+
+
+def test_related_only_in_its_season_by_description():
+    xml = feed(
+        item("The Old Oak", about="A spooky tale for halloween."),
+        item("The Cart", about="A heartwarming christmas story."),
+    )
+    ready = s.prepare({"A": s.read("A", xml)}, {"A": (4, 26)})
+
+    def titles(topic, month):
+        return {x["title"] for x in s.matching(ready, topic, [], month=month)}
+
+    assert titles("something scary", 6) == titles("holiday", 6) == set()
+    assert titles("something scary", 10) == titles("holiday", 10) == {"The Old Oak"}
+    assert titles("holiday", 12) == titles("xmas", 6) == {"The Cart"}
+
+
+def test_whom_to_share_it_with_is_not_what_it_is_about():
+    xml = feed(item("The Iron", about="A shirt is creased. Please share it with all worms who despise ironing."))
+    ready = s.prepare({"A": s.read("A", xml)}, {"A": (4, 26)})
+    assert s.matching(ready, "worms", []) == []
+
+
+def test_topics_yaml():
+    """Some mistakes would only lose words, without any error, and others keep the integration from loading."""
+    text = Path(s.__file__).with_name("topics.yaml").read_text(encoding="utf-8")
+    topics = yaml.safe_load(text)
+    assert set(topics) == {"same", "related"}
+    assert all(isinstance(group, list) for group in [*topics["same"], *topics["related"].values()])  # the brackets
+    assert all(isinstance(topic, str) for topic in topics["related"])  # not off, no and the like
+    assert all(isinstance(word, str) for group in [*topics["same"], *topics["related"].values()] for word in group)
+    same = [word for group in topics["same"] for word in s.words(" ".join(group))]
+    assert len(same) == len(set(same))
+    # Of a key that is there twice, YAML keeps only the last.
+    keys = [key.value for key, _ in yaml.compose(text).value[1][1].value]
+    assert all(len(s.words(key)) == 1 for key in keys)
+    related = [next(iter(s.words(key))) for key in keys]
+    assert len(related) == len(set(related))

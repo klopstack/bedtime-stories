@@ -6,7 +6,11 @@ import random
 import re
 import xml.etree.ElementTree as ET
 from collections.abc import Iterable, Mapping, Sequence
+from datetime import date
+from pathlib import Path
 from typing import Any
+
+import yaml
 
 PARSER = 4  # of the saved list: raise it when read() gives something else for the same feed
 
@@ -31,7 +35,7 @@ DETOUR = re.compile(r"^https?://media\.blubrry\.com/[^/]+/(?=[\w-]+(?:\.[\w-]+)+
 FILE_NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+){2,}")
 SEASONS = [  # (months in which it is fine, words)
     ((10,), re.compile(r"\b(halloween|spooky|trick or treat|haunted)\b", re.I)),
-    ((12,), re.compile(r"\b(christmas|santa|hanukkah|kwanzaa|elf|elves|reindeer|nutcracker)\b", re.I)),
+    ((12,), re.compile(r"\b(christmas|xmas|santa|hanukkah|chanukah|kwanzaa|elf|elves|reindeer|nutcracker)\b", re.I)),
     ((3, 4), re.compile(r"\beaster\b", re.I)),
     ((11,), re.compile(r"\bthanksgiving\b", re.I)),
 ]
@@ -150,7 +154,7 @@ def words(text: str) -> set[str]:
 # Words of the request that say nothing about the topic.
 _FILLER = words(
     "a an the some any and or of with about my our your please story stories bedtime good nice new another one more "
-    "for me us to in on is outer"
+    "for me us to in on is outer something"
 )
 
 
@@ -159,32 +163,27 @@ def topic_words(topic: str) -> set[str]:
     return words(topic) - _FILLER
 
 
-# What else is about it. Somebody who wants a rocket does not want any moon, so mostly only this way round.
-_ALSO = {
-    next(iter(words(topic))): words(also)
-    for topic, also in {
-        "space": "spaceship rocket planet moon astronaut alien galaxy mars jupiter saturn universe",
-        "dinosaur": "triceratops tyrannosaurus stegosaurus brontosaurus pterodactyl",
-        "train": "railway locomotive",
-        "horse": "pony foal",
-        "pony": "horse",
-        "dog": "puppy",
-        "puppy": "dog",
-        "cat": "kitten",
-        "kitten": "cat",
-        "bunny": "rabbit",
-        "rabbit": "bunny",
-        "sea": "ocean",
-        "ocean": "sea",
-        "boat": "ship",
-        "ship": "boat",
-    }.items()
-}
+def _read_topics() -> dict[str, set[str]]:
+    """What topics.yaml says about each word, "ponies" as "pony"."""
+    topics = yaml.safe_load(Path(__file__).with_name("topics.yaml").read_text(encoding="utf-8"))
+    same = {word: group for line in topics["same"] for group in [words(" ".join(line))] for word in group}
+    also = {next(iter(words(topic))): words(" ".join(more)) for topic, more in topics["related"].items()}
+    out = {}
+    for topic in {*same, *also}:
+        alike = same.get(topic, {topic})
+        more = set[str]().union(*(also.get(word, ()) for word in alike))
+        out[topic] = alike.union(more, *(same.get(word, ()) for word in more))
+    return out
+
+
+# Read once, with the module, which Home Assistant imports outside its event loop.
+_RELATED = _read_topics()
 # In brackets are mostly the films an actor was in: "Office Space" is not about space.
 _BRACKETS = re.compile(r"[(\[][^)\]]*[)\]]?")
 _NOT_ABOUT = re.compile(
     r"\b(sponsor\w*|amazon|recorded live|newsletter|subscri\w+|sign up|patreon|premium|website|donat\w+|"
     r"(our|other|another) podcasts?|"
+    r"share (it|this) with all|"
     r"listen to|support(ed)? (us|by|our)|follow us|instagram|facebook|email|merch|ad[- ]free|copyright|coloring|"
     r"grown[- ]?ups|written by|narrated by|"
     r"music by|adapted by|produced by|edited by|dedicated to)\b",
@@ -255,27 +254,37 @@ def named(story: Story, topic: str) -> bool:
     return len(topic_words(topic)) > 1 and _plain(story["title"]) == _plain(topic)
 
 
-def matching(stories: Stories, topic: str, played: Sequence[str], rng: random.Random | None = None) -> list[Story]:
+def matching(
+    stories: Stories, topic: str, played: Sequence[str], rng: random.Random | None = None, month: int | None = None
+) -> list[Story]:
     """The stories about a topic, the best first: a named one, then new ones, then those with it in the title.
 
     Only those of the right length, unless there are none, so that the only story about whales is found. A story with
-    just this title is always there.
+    just this title is always there. Something scary is about Halloween
+    only in its season, unless they ask for Halloween.
     """
     if not (wanted := topic_words(topic)):
         return []
     rng = rng or random.Random()
     told = {story_id: index for index, story_id in enumerate(played)}
-    near = [{word} | _ALSO.get(word, set()) for word in wanted]
+    month = month or date.today().month
+    any_season = not in_season(topic, month)
+    near = [
+        # With an s: "christmas" is "christma" here.
+        {word} | {w for w in _RELATED.get(word, ()) if any_season or in_season(f"{w} {w}s", month)}
+        for word in wanted
+    ]
     for fits in (True, False):
         found: dict[str, tuple[Any, Story]] = {}
         # Of a serial only the beginning. Later volumes and parts come by "next".
         for story in (s for show in stories.values() for s in show if s["part"] == 1 and s["volume"] == 1):
             title = _plain(story["title"])
+            now = any_season or in_season(story["title"], month)
             for rank, there in (
                 (0, wanted <= story["title_words"]),
-                (1, all(any(w in story["title_words"] for w in some) for some in near)),
+                (1, now and all(any(w in story["title_words"] for w in some) for some in near)),
                 (2, wanted <= story["all_words"]),
-                (3, all(any(w in story["all_words"] for w in some) for some in near)),
+                (3, now and all(any(w in story["all_words"] for w in some) for some in near)),
             ):
                 if there and (story["fits"] == fits or title == _plain(topic)):
                     order = (title != _plain(topic), told.get(story["id"], -1), rank, rng.random())
@@ -293,7 +302,7 @@ def choose(
     """A story that was not told lately: the best about the topic, or any. Then every show gets the same chance."""
     rng = rng or random.Random()
     if topic_words(topic):
-        return next(iter(matching(stories, topic, played, rng)), None)
+        return next(iter(matching(stories, topic, played, rng, month)), None)
     # Of a serial only the beginning. Later volumes and parts come by "next".
     everything = [s for show in stories.values() for s in show if s["part"] == 1 and s["volume"] == 1]
     fits = [s for s in everything if s["fits"] and in_season(s["title"], month)]
