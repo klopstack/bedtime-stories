@@ -217,8 +217,11 @@ class Session:
             position = float(state.attributes.get(ATTR_MEDIA_POSITION) or 0)
             measured = state.attributes.get(ATTR_MEDIA_POSITION_UPDATED_AT)
             return position + (max(0, _now() - measured.timestamp()) if measured else 0) < FRESH
-        if not state.attributes.get(ATTR_MEDIA_TITLE):  # it tells nothing, so its word has to do
-            return self.accepted and _now() - self._told_at < SOON
+        if not state.attributes.get(ATTR_MEDIA_TITLE):
+            # A voice satellite's own player never tells, and cannot go to a place either: its word has to do. Others
+            # tell in a moment.
+            can_seek = state.attributes.get(ATTR_SUPPORTED_FEATURES, 0) & MediaPlayerEntityFeature.SEEK
+            return not can_seek and self.accepted and _now() - self._told_at < SOON
         # A player that does not tell the address: something else than before, just after it was told to play this.
         return _now() - self._told_at < SOON and self._is_new(state)
 
@@ -246,10 +249,8 @@ class Session:
                 if not state.attributes.get(ATTR_MEDIA_CONTENT_ID):
                     self.title = state.attributes.get(ATTR_MEDIA_TITLE) or ""
                 self._take(state)
-                if self.start_at and state.attributes.get(ATTR_MEDIA_POSITION) is not None:
+                if self.start_at and self.title != "":
                     self._known = self.start_at  # until the player got there
-                elif self.start_at and state.attributes.get(ATTR_SUPPORTED_FEATURES, 0) & MediaPlayerEntityFeature.SEEK:
-                    self.position = self.start_at  # it never says where it is
                 self._schedule()
                 self.settled.set()
                 self._on_start(self)  # last: it changes the speaker, and that comes in here again

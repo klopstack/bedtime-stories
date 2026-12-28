@@ -49,9 +49,7 @@ def async_player(hass: HomeAssistant, satellite: str) -> str | None:
     labels = lr.async_get(hass)
     names = [label.name for label_id in sorted(device.labels) if (label := labels.async_get_label(label_id))]
     labelled = next((found[1] for name in names if (found := LABEL.match(name))), None)
-    # A renamed satellite keeps its player: only one of the two was renamed.
-    names = [labelled] if labelled else [device.name_by_user, device.name]
-    wanted = [plain for name in names if (plain := _plain(name))]
+    wanted = _plain(labelled or device.name_by_user or device.name)
 
     usable = []
     for state in hass.states.async_all(PLAYER_DOMAIN):
@@ -69,21 +67,23 @@ def async_player(hass: HomeAssistant, satellite: str) -> str | None:
             state.entity_id,
         )
         usable.append((rank, state, own))
-    # The satellite's own player was renamed with it, so its name says nothing: it comes after the others, unless those
-    # are off. With another name it is only for when there is nothing else.
-    found = []
-    for rank, state, own in usable:
-        name, is_own = _plain(state.name), own is not None and own.device_id == device.id
-        if name in wanted:
-            place = len(wanted) if is_own and not labelled else wanted.index(name)
-            found.append(((False, rank[0], place, *rank[1:]), state.entity_id))
-        elif is_own and not labelled:
-            found.append(((True, rank[0], 0, *rank[1:]), state.entity_id))
-    if found:
-        return min(found)[1]
+    usable.sort(key=lambda found: found[0])
+
+    def is_own(entity: er.RegistryEntry | None) -> bool:
+        return entity is not None and entity.device_id == device.id
+
+    named = [found for found in usable if wanted and _plain(found[1].name) == wanted]
+    before = _plain(device.name)
+    if not labelled and before and before != wanted and all(is_own(own) for _, _, own in named):
+        # The satellite was renamed, and its own player with it. The one in Music Assistant still has the old name.
+        old = [found for found in usable if _plain(found[1].name) == before and not is_own(found[2])]
+        named = sorted(old + named, key=lambda found: (found[0][0], is_own(found[2]), found[0]))
+    if named:
+        return named[0][1].entity_id
     if labelled:
         _LOGGER.warning("No media player called %s is available, as the label of %s says", labelled, satellite)
-    return None
+        return None
+    return next((state.entity_id for _, state, own in usable if is_own(own)), None)
 
 
 @callback

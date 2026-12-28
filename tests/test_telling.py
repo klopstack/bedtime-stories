@@ -783,19 +783,31 @@ async def test_a_renamed_satellite_keeps_its_player(hass, house):
     house.speaker.set("unavailable", friendly_name="Bedroom")
     assert async_player(hass, SATELLITE) == own.entity_id
     house.speaker.set("idle", friendly_name="Bedroom")
+    # Another player with the same name, and no rename: as it was sorted.
+    house.speaker.set("unavailable", friendly_name="Bedroom")
+    mine.set("idle", friendly_name="Bedroom")
+    Speaker(hass, "media_player.zz_cast").set("idle", friendly_name="Bedroom")
+    assert async_player(hass, SATELLITE) == own.entity_id
+    # Moved: the one with the new name wins, also when it is off.
+    Speaker(hass, "media_player.office").set("off", friendly_name="Office")
+    devices.async_update_device(device_id, name_by_user="Office")
+    assert async_player(hass, SATELLITE) == "media_player.office"
     # Named after another player on purpose.
     Speaker(hass, "media_player.tv").set("idle", friendly_name="TV")
     devices.async_update_device(device_id, name_by_user="TV")
     assert async_player(hass, SATELLITE) == "media_player.tv"
 
 
+@pytest.mark.parametrize("seek", [True, False])
 @pytest.mark.parametrize("address", [True, False])
-async def test_a_player_that_tells_it_a_moment_later(hass, house, address):
+async def test_a_player_that_tells_it_a_moment_later(hass, house, address, seek):
     speaker = house.speaker
+    if not seek:
+        speaker.features = MediaPlayerEntityFeature.PLAY_MEDIA | MediaPlayerEntityFeature.PAUSE
     plays, speaker.tells_address = speaker.plays, address
     speaker.plays = lambda url, position=0, state="playing": speaker.set(state)
-    await house.say("tell me a story")
-    await house.wait(1, 1)
+    await begin(hass, house, "new")
+    await hass.async_block_till_done()
     plays(ONE, 1)
     await house.wait(300)
     session = house.entry.runtime_data.sessions[-1]
@@ -804,15 +816,22 @@ async def test_a_player_that_tells_it_a_moment_later(hass, house, address):
     plays(ONE, 301, "paused")
     await house.wait(900)
     assert house.entry.runtime_data.sessions == [session]
+    if seek:  # it is sent to the place only when it plays the story
+        speaker.calls.clear()
+        await begin(hass, house, "continue")
+        await hass.async_block_till_done()
+        assert speaker.services == ["play_media"]
+        speaker.plays = plays
+        plays(ONE, 0)
+        await house.wait(2, 1)
+        assert speaker.calls[-1] == ("media_seek", pytest.approx(271, abs=3))
 
 
-@pytest.mark.parametrize("seek", [True, False])
 @pytest.mark.parametrize("before", ["idle", "playing"])
-async def test_a_player_that_tells_nothing(hass, house, before, seek):
+async def test_a_player_that_tells_nothing(hass, house, before):
     """No address and no title: a voice satellite's own player. It says "playing", and that is all."""
     speaker = house.speaker
-    if not seek:
-        speaker.features = MediaPlayerEntityFeature.PLAY_MEDIA | MediaPlayerEntityFeature.PAUSE
+    speaker.features = MediaPlayerEntityFeature.PLAY_MEDIA | MediaPlayerEntityFeature.PAUSE
     speaker.plays = lambda url, position=0, state="playing": speaker.set(state)
     speaker.set(before)
     await house.say("tell me a story")
@@ -823,16 +842,12 @@ async def test_a_player_that_tells_nothing(hass, house, before, seek):
     teller = house.entry.runtime_data
     assert teller.book.offer("nobody", SATELLITE).unfinished
     assert 380 < teller.book.places[SATELLITE]["stopped"] < 420
-    # On with it, from there when the player can do that, else from the beginning.
-    assert (await house.say("keep going with the story")).startswith("Playing The Barn")
+    # On with it: from the beginning, because it cannot go to a place.
+    assert await house.say("keep going with the story") == "Playing The Barn, part 1, from A."
     await house.wait(200)
     speaker.set("paused")
     await house.wait(5)
-    assert (
-        (560 < teller.book.places[SATELLITE]["stopped"] < 620)
-        if seek
-        else (180 < teller.book.places[SATELLITE]["stopped"] < 220)
-    )
+    assert 180 < teller.book.places[SATELLITE]["stopped"] < 220
     # What it plays much later is something else.
     await house.wait(700)
     assert not teller.sessions
