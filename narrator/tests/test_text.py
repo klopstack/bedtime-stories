@@ -86,6 +86,7 @@ def test_no_word_of_a_book_is_lost(text):
     [
         ("E-text prepared by A\n\nNote: there is also an HTML version (http://x).\n\nTranscriber's note:", ""),
         ("[Transcriber's Note: spelling kept.]", ""),
+        ("[Transcriber's Note: The word [illegible] on the first page was left out.]", ""),
         ("", "[Transcriber's Note: page 7 is missing.]\n\nThe cat found a mouse."),
         ("", "Transcriber's Note: page 7 is missing.\n\nThe cat found a mouse. It ran and ran, and the cat ran too."),
     ],

@@ -20,7 +20,7 @@ _IMPRINT = re.compile(
     re.I,
 )
 _NOTES = re.compile(r"\s*Transcriber['’]?s['’]? notes?\b", re.I)
-_NOTE = re.compile(r"\[Transcriber['’]?s['’]? notes?\b[^\]]*\]", re.I)
+_NOTE = re.compile(r"\[Transcriber['’]?s['’]? notes?\b(?:[^\[\]]|\[[^\[\]]*\])*\]", re.I)
 _HEADING = re.compile(r"(chapter|part|book)\b", re.I)
 _END = re.compile(r"\s*End of (the )?Project Gutenberg", re.I)
 MUCH = 150  # words that a book may have around the story, however short it is

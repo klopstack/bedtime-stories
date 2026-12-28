@@ -92,6 +92,7 @@ def _number(value: int) -> list[str]:
 def words(text: str) -> list[str]:
     """The words, as they are compared. Numbers below a million are written out."""
     text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text.lower().replace("'", "").replace("’", ""))
+    text = re.sub(r"\ba (?=hundred|thousand)", "one ", text)  # a listener may write 100
     out = []
     for digits, ordinal, word in re.findall(r"(\d+)(st|nd|rd|th)?|([a-z]+)", text):
         if not digits:
@@ -108,7 +109,10 @@ def words(text: str) -> list[str]:
 def _sounds(word: str) -> str:
     """The consonants, about as they sound: the same for "sewn" and "sown", but not for "house" and "mouse"."""
     word = re.sub("^kn", "n", re.sub("^wr", "r", word)).replace("gh", "").replace("ph", "f").replace("ck", "k")
-    word = word.replace("c", "k")
+    word = re.sub("(?<=[aeiou])h$", "", word)  # Dinah
+    if len(word) > 6:
+        word = word.replace("ch", "k")  # chamomile
+    word = re.sub("c(?=[eiy])", "s", word).replace("c", "k").replace("z", "s")
     return re.sub(r"(.)\1+", r"\1", word[:1] + re.sub("[aeiouyw]", "", word[1:]))
 
 
@@ -126,7 +130,7 @@ def _same(text: list[str], heard: list[str]) -> bool:
             opposite |= a.removeprefix("un") == b.removeprefix("un")
             if opposite or a in _SMALL or b in _SMALL:
                 return False
-            if max(len(a), len(b)) <= 6 and _sounds(a) != _sounds(b):  # one letter makes another word of a short one
+            if _sounds(a) != _sounds(b):  # one letter can make another word
                 return False
     return _likeness("".join(text), "".join(heard)) >= 0.7
 

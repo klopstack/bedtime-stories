@@ -16,7 +16,7 @@ A story of eight minutes takes about twelve. So it is something for the night, n
 ## What goes in
 
 A plain text file with an empty line between the paragraphs and `* * *` between scenes, or a book as it comes from Project Gutenberg (the title page, pictures
-and license are left out, and it says what). A plain text may begin with the lines `Title: ...` and `Author: ...`; else its file name is the title. One story in a file, not a whole collection. Look at the beginning and end of a new book's `.script.txt`: every printer put other things there.
+and license are left out, and it says what). A plain text may begin with the lines `Title: ...` and `Author: ...`; else its file name is the title. One story in a file, not a whole collection. Look at the beginning and end of a new book's `.script.txt`: every printer put other things there. What was left out stands at its end. A transcriber's note without brackets in the middle of a story may be taken for the end.
 
 ## What it does
 
@@ -28,7 +28,7 @@ and license are left out, and it says what). A plain text may begin with the lin
 4. The passages are put together with the same level. The narrator's own pauses stay; one that is too short is made longer with its own sound.
 
 What is still doubtful after that is shown at the end, and is in the `.json` file next to the MP3. It cannot hear whether it was read *well*.
-`.script.txt` has the directions.
+`.script.txt` has the directions, and what was left out of a book. Two stories with the same title get their authors into the title, but the integration still takes two with the same title and part number for one.
 
 The integration skips titles that do not look like a story, such as "The Surprise Interview", and takes "The Cat (Night)" for "The Cat".
 

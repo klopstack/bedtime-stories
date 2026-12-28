@@ -58,6 +58,13 @@ def script(passages: list[Passage]) -> str:
     )
 
 
+def _left_out(story: Story) -> str:
+    """So that somebody can see whether a part of the story is there."""
+    if not story.left_out:
+        return ""
+    return "\n----- Left out of the book, not read:\n\n" + "\n\n".join(story.left_out) + "\n"
+
+
 def _write(path: Path, text: str) -> None:
     """At once, so that nobody reads half a file."""
     new = path.with_name(f".{path.name}.new")
@@ -77,7 +84,7 @@ def add(folder: Path, name: str, story: Story, told: Told) -> Path:
         new.unlink(missing_ok=True)
     credits = next(index for index, s in enumerate(story.sentences) if s.text.startswith(CREDIT))
     opening = " ".join(s.text for s in story.sentences[credits + 1 :])
-    _write(folder / f"{name}.script.txt", script(told.passages))
+    _write(folder / f"{name}.script.txt", script(told.passages) + _left_out(story))
     about = {
         "title": story.title or name,
         "author": story.author,

@@ -1,5 +1,6 @@
 import importlib.util
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -64,6 +65,12 @@ def test_stories_with_the_same_title(tmp_path):
     names = [put(tmp_path, "The Fox", author=a).name for a in ("Aesop", "Bo", "Aesop", "")]
     assert names == ["the-fox.mp3", "the-fox-by-bo.mp3", "the-fox.mp3", "the-fox-2.mp3"]
     assert [put(tmp_path, t).name for t in ("雨", "雪")] == ["story.mp3", "story-by-ann-bo.mp3"]
+
+
+def test_the_script_says_what_was_left_out(tmp_path):
+    assert library._left_out(read("It rained.")) == ""
+    story = replace(read("It rained."), left_out=["FOR NORAH"])
+    assert library._left_out(story).endswith("not read:\n\nFOR NORAH\n")
 
 
 def test_the_integration_sees_both_stories_with_the_same_title(tmp_path):

@@ -80,6 +80,12 @@ def test_words():
         ("Then I can't swim", "Then I can swim"),
         ("There was a house", "There was a mouse"),
         ("There was a goat", "There was a boat"),
+        ("Looking for nothing", "Looking for something"),
+        ("Then his mother came", "Then his brother came"),
+        ("It was possible", "It was impossible"),
+        ("There were thirteen mice", "There were thirty mice"),
+        ("Then grandmother came", "Then grandfather came"),
+        ("There was a kitten", "There was a kitchen"),
         ("It was the night", "It was the light"),
     ],
 )
@@ -93,6 +99,10 @@ def test_words_that_sound_alike_and_mean_something_else(text, said):
     [
         ("Mr. McGregor's garden", "Mr MacGregor's garden"),
         ("camomile", "chamomile"),
+        ("warm and cosy", "warm and cozy"),
+        ("said Dinah", "said Dina"),
+        ("a hundred times", "100 times"),
+        ("the neighbour travelled", "the neighbor traveled"),
         ("it was sown", "it was sewn"),
         ("then the knight", "then the night"),
     ],
