@@ -38,8 +38,8 @@ def async_player(hass: HomeAssistant, satellite: str) -> str | None:
     """The media player for this satellite.
 
     The one in the label "Plays on: NAME" of its device, else the one with the same name as the device, now or before it
-    was renamed, else the satellite's own. A Music Assistant player wins over another with the same name, because it can go on in the
-    middle.
+    was renamed, else the satellite's own. A Music Assistant player wins over another with the same name, because it can
+    go on in the middle.
     """
     entities = er.async_get(hass)
     entry = entities.async_get(satellite)
