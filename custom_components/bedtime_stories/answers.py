@@ -63,11 +63,39 @@ def understand(said: str, title: str, unfinished: bool) -> Choice:
     return "none" if has(r"(no|nope|nah)") else "unclear"
 
 
-# As speech to text writes a lonely number, too.
-_NUMBERS = [r"(1|1st|one|won|first)", r"(2|2nd|two|to|too|second)", r"(3|3rd|three|free|tree|third)"]
-_AROUND = (
-    r"(number|story|option|the|a|one|please|i|we|d|ll|like|want|would|to|hear|have|play|choose|pick|take|let s|um|uh|"
-    r"yes|yeah|okay|ok|no)"
+# Words around a choice that change nothing about it. A story only starts when nothing else was said: there are too
+# many ways to say "not that one", "wait a second" or "is the first one scary?" to list them.
+_SOFT = {"please", "um", "uh", "hmm", "oh", "yes", "yeah", "yep", "okay", "ok", "the", "number", "story", "option"}
+_AROUND = _SOFT | set(
+    re.findall(
+        "[a-z]+",
+        """
+        a an one i we you me us d ll s it that this like want would to hear have play choose pick take
+        let think maybe can could do tell read listen about with of and for my again just really mom
+        mommy mama mum mummy dad daddy papa
+        """,
+    )
+)
+_NUMBERS = [("1", "one"), ("2", "two"), ("3", "three")]
+_ORDINALS = [("1st", "first"), ("2nd", "second"), ("3rd", "third")]
+_MISHEARD = [("won",), ("to", "too"), ("free", "tree")]  # a lonely number, as speech to text writes it
+# They can be in a title, too, but alone they do not mean that one.
+_NOT_A_TITLE = set(
+    re.findall(
+        "[a-z]+",
+        """
+        no not don t never stop skip wait what where who when why how is are was did heard already but
+        except new other another different else more next something anything any all good night goodnight
+        done bye bed sleep home go say said
+        """,
+    )
+)
+_YOU_PICK = (
+    r"(you (can )?(choose|pick|decide)( one)?( for (me|us))?|surprise( me| us)?|"
+    r"any(thing| one| of (them|those|these))?|"
+    r"either( one)?|whichever( one)?|whatever( you (like|want))?|all of them|"
+    r"(i )?(don t|dont) (care|know|mind)(?! (any|all|either))( which( one)?)?|"
+    r"(it )?(doesn t|doesnt) matter|(i m )?not sure)"
 )
 
 
@@ -78,65 +106,95 @@ def _by_title(s: str, titles: Sequence[str]) -> tuple[int | None, str]:
     if not said:
         return None, s
     index = said[-1][1]  # the longest: "Why Is Snow White?" and not "Snow White"
-    return index, s.replace(names[index], " ")
+    return index, s.replace(names[index], " ", 1)
+
+
+def _by_number(said: list[str], count: int) -> int | None:
+    """The number, when nothing else was said."""
+    lonely = [word for word in said if word not in _SOFT]
+    if len(lonely) == 1:
+        for index in range(count):
+            if lonely[0] in (*_NUMBERS[index], *_ORDINALS[index], *_MISHEARD[index]):
+                return index
+    found, rest = set(), []
+    for at, word in enumerate(said):
+        before, after = said[at - 1] if at else "", said[at + 1] if at + 1 < len(said) else ""
+        # "The second", "second one", but not "a second" or "one second".
+        if word == "last" or any(word in names for names in _ORDINALS):
+            if before in ("the", "that", "this", "number") or after in ("one", "story"):
+                found.add(count - 1 if word == "last" else next(i for i, n in enumerate(_ORDINALS) if word in n))
+            else:
+                rest.append(word)
+        elif word in ("1", "2", "two", "3", "three") or (word == "one" and before == "number"):
+            found.add(next(i for i, n in enumerate(_NUMBERS) if word in n))
+        elif word not in _AROUND:
+            rest.append(word)
+    if not found and "one" in said and not {"the", "that", "this"} & set(said):  # "I want one"
+        found = {0}
+    if rest or len(found) != 1 or (index := found.pop()) >= count:
+        return None
+    return index
+
+
+def _by_words(said: list[str], titles: Sequence[str]) -> int | None:
+    """The only title with these words, when there are no others."""
+    heard = topic_words(" ".join(word for word in said if word not in _AROUND))
+    if not heard or _NOT_A_TITLE & set(said):
+        return None
+    fits = [index for index, title in enumerate(titles) if heard <= topic_words(title)]
+    return fits[0] if len(fits) == 1 else None
 
 
 def understand_choice(said: str, titles: Sequence[str]) -> int | Literal["other", "none", "unclear"]:
     """Which of the titles, by number or by its words, counted from 0. "other" is none of them, but another one."""
-    s = _plain(said)
-    whole, s = _by_title(s, titles)
+    s = re.sub(r"^ (what|how) about ", " ", _plain(said))
+    # "No, the second one." "No moon" is something else.
+    s = re.sub(r"^ no (?=(the|number|two|three|second|third|last|i want|i said) )", " ", s).replace(" i said ", " ")
+    whole, besides = _by_title(s, titles)
+    if whole is not None and set(besides.split()) <= _AROUND:
+        return whole
+    if (index := _by_number(s.split(), len(titles))) is not None:
+        return index
+    soft = "|".join(sorted(_SOFT))
+    if re.fullmatch(rf" (({soft}) )*({_YOU_PICK} (({soft}) )*)+", s):
+        return 0
+    if len(titles) == 1 and re.fullmatch(
+        rf" (({soft}|sure|yup) )*(yes|yeah|yep|yup|sure|okay|ok|please|"
+        rf"(play |do |i want )?(it|that one|this one)|i do) (({soft}) )*",
+        s,
+    ):
+        return 0
+    if (index := _by_words(s.split(), titles)) is not None:
+        return index
 
+    # From here on nothing starts.
     def has(pattern: str) -> bool:
         return re.search(f" {pattern} ", s) is not None
 
-    numbers = [*_NUMBERS[: len(titles) - 1], rf"({_NUMBERS[len(titles) - 1][1:-1]}|last)"]
-    if whole is None:
-        # Nothing but the number: "the second one, please", "to".
-        for index, number in enumerate(numbers):
-            if re.fullmatch(rf" ({_AROUND} )*?{number}( (one|story|please))* ", s):
-                return index
-        if len(titles) == 1 and has(r"(yes|yeah|yep|yup|sure|okay|ok|please|that one|play it|i do)") and not has(_NOT):
-            return 0
-    if has(r"(you (choose|pick|decide)|surprise|whichever|whatever|(don t|dont) (care|know)|doesn t matter|not sure)"):
-        return 0
-    refused = has(rf"({_NOT}|didn t|none|neither|never)")
-    all_of_them = r"(all|any|one|none|neither|either)? ?(of )?(them|these|those|that)"
+    these = r"(them|these|those)"
+    if has(r"(say|said|repeat)"):  # the same stories once more
+        return "unclear"
     if (
         has(r"(something|anything|what|who|someone) else")
-        or (refused and has(all_of_them))
-        or has(rf"(heard|know|knew|had|did) (all |both )?(of )?{all_of_them}( (already|before))?")
-        or (whole is None and has(r"(other|others|another|different|more|new)") and not has(r"no more"))
+        or has(
+            rf"({_NOT}|didn t|none|neither|never|heard|know|had) ([a-z]+ )?"
+            rf"((all|any|one|both|either) )?((of|for) )?{these}"
+        )
+        or has(rf"(none|neither|not any)( of {these})?")
+        or (
+            whole is None
+            and has(r"(other|others|another|different|more|new|next)")
+            and not has(r"(no more|no other|nothing else)")
+        )
     ):
         return "other"
-    # "Wait a second", "What was the first one?", "We heard the first one", "Anything but the rocket": no choice yet.
-    if has(
-        r"(wait|hang on|hold on|moment|minute|(a|one|just) (second|sec)|repeat|again|what|which|who|already|heard|"
-        r"but|except|without|hate|boring)"
-    ):
-        return "unclear"
-    if not refused:
-        if whole is not None:
-            return whole
-        if has(r"(any|anyone|anything|all)"):
-            return 0
-        # The words that only one title has.
-        per_title = [topic_words(title) for title in titles]
-        heard = topic_words(said)
-        scores = [len(heard & (mine - set().union(*(o for o in per_title if o is not mine)))) for mine in per_title]
-        if max(scores) and scores.count(max(scores)) == 1:
-            return scores.index(max(scores))
-        named = [
-            index
-            for index, number in enumerate([r"(1|number one|first)", r"(2|two|second)", r"(3|three|third|last)"])
-            if has(number)
-        ]
-        if has(r"(one|two|three|first|second|third) (or|and) (the )?(one|two|three|second|third|last)"):
-            return "unclear"
-        if len(named) == 1 and named[0] < len(titles):
-            return named[0]
-    if whole is None and has(
-        r"(no|nope|nah|none|nothing|never ?mind|stop|cancel|enough|go away|done|good ?night|"
-        r"not (tonight|now|today)|no more|don t want|dont want)"
+    if whole is None and (
+        has(
+            r"(no thanks|no thank you|no stor(y|ies)|no more|nothing|never ?mind|stop|cancel|enough|go away|all done|"
+            r"i m done|that s all|good ?night|not (tonight|now|today)|"
+            r"(don t|dont) want (a |any |to hear a )?stor(y|ies))"
+        )
+        or re.fullmatch(rf" (({soft}) )*((no|nope|nah|done) )+(({soft}) )*", s)
     ):
         return "none"
     return "unclear"
