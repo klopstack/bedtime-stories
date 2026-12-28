@@ -19,6 +19,21 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run pytest -n auto
 
+  narrator:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: narrator
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run pytest
+      - run: docker build -t narrator . && docker run --rm narrator --help
+
   hassfest:
     runs-on: ubuntu-latest
     steps:

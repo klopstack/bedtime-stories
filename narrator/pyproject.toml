@@ -1,0 +1,28 @@
+[project]
+name = "narrator"
+version = "0.1.0"
+description = "Turns the text of a story into a narrated MP3 and a podcast feed, with models that run at home"
+requires-python = ">=3.12"
+dependencies = ["httpx>=0.28", "numpy>=2.2"]
+
+[project.scripts]
+narrate = "narrator.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "pytest-timeout>=2.4.0", "ruff"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+addopts = "-q"
+testpaths = ["tests"]
+timeout = 30
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+ignore = ["RUF001", "RUF002", "RUF003"]

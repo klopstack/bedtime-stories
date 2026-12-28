@@ -29,6 +29,11 @@ and install it. Or copy `custom_components/bedtime_stories` to the same folder i
 Then add "Bedtime Stories" under Settings > Devices & services. Choose the shows and how long a story may be. More shows can be added there with
 the address of their RSS feed.
 
+## Stories of your own
+
+[`narrator/`](narrator/README.md) reads texts aloud with a voice model at home and makes a podcast feed of them, to add like any other show.
+It is a separate program and not needed for the integration.
+
 ## Which speaker plays
 
 The media player with the same name as the satellite's device, Music Assistant's first. To use another one, give the satellite's device a
