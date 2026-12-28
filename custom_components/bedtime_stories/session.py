@@ -13,9 +13,10 @@ from homeassistant.components.media_player import (
     ATTR_MEDIA_POSITION_UPDATED_AT,
     ATTR_MEDIA_REPEAT,
     ATTR_MEDIA_TITLE,
+    MediaPlayerEntityFeature,
     MediaPlayerState,
 )
-from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.const import ATTR_SUPPORTED_FEATURES, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, HomeAssistant, State, callback
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event
 from homeassistant.util import dt as dt_util
@@ -237,8 +238,10 @@ class Session:
                 if not state.attributes.get(ATTR_MEDIA_CONTENT_ID):
                     self.title = state.attributes.get(ATTR_MEDIA_TITLE) or ""
                 self._take(state)
-                if self.start_at:
+                if self.start_at and state.attributes.get(ATTR_MEDIA_POSITION) is not None:
                     self._known = self.start_at  # until the player got there
+                elif self.start_at and state.attributes.get(ATTR_SUPPORTED_FEATURES, 0) & MediaPlayerEntityFeature.SEEK:
+                    self.position = self.start_at  # it never says where it is
                 self._schedule()
                 self.settled.set()
                 self._on_start(self)  # last: it changes the speaker, and that comes in here again

@@ -781,10 +781,13 @@ async def test_a_renamed_satellite_keeps_its_player(hass, house):
     assert async_player(hass, SATELLITE) == "media_player.tv"
 
 
+@pytest.mark.parametrize("seek", [True, False])
 @pytest.mark.parametrize("before", ["idle", "playing"])
-async def test_a_player_that_tells_nothing(hass, house, before):
+async def test_a_player_that_tells_nothing(hass, house, before, seek):
     """No address and no title: a voice satellite's own player. It says "playing", and that is all."""
     speaker = house.speaker
+    if not seek:
+        speaker.features = MediaPlayerEntityFeature.PLAY_MEDIA | MediaPlayerEntityFeature.PAUSE
     speaker.plays = lambda url, position=0, state="playing": speaker.set(state)
     speaker.set(before)
     await house.say("tell me a story")
@@ -795,6 +798,16 @@ async def test_a_player_that_tells_nothing(hass, house, before):
     teller = house.entry.runtime_data
     assert teller.book.offer("nobody", SATELLITE).unfinished
     assert 380 < teller.book.places[SATELLITE]["stopped"] < 420
+    # On with it, from there when the player can do that, else from the beginning.
+    assert (await house.say("keep going with the story")).startswith("Playing The Barn")
+    await house.wait(200)
+    speaker.set("paused")
+    await house.wait(5)
+    assert (
+        (560 < teller.book.places[SATELLITE]["stopped"] < 620)
+        if seek
+        else (180 < teller.book.places[SATELLITE]["stopped"] < 220)
+    )
     # What it plays much later is something else.
     await house.wait(700)
     assert not teller.sessions
