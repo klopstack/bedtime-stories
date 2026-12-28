@@ -1,0 +1,6 @@
+{
+  "services": {
+    "tell_story": { "service": "mdi:book-open-page-variant" },
+    "refresh": { "service": "mdi:refresh" }
+  }
+}

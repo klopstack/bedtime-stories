@@ -1,2 +1,77 @@
-# bedtime-stories
-Home Assistant integration: real bedtime stories from podcasts, by voice
+# Bedtime Stories for Home Assistant
+
+Say "tell me a story" to a voice assistant, and it plays a real one, told by a narrator: an episode of a children's story podcast.
+Never one that a language model makes up.
+
+- **"Tell me a story."** One that was not told yet, not too long, and no Christmas in June.
+- **"Tell me a story about dragons."** Of any length if there is no short one; it then says how long it takes.
+- **"Stop."** Next time it asks: "Do you want a new story, or do you want to keep going with The Runaway Dog?"
+- **"The next part."** Serials play in order, from one evening to the next.
+- After the story it is quiet, also when the player's autoplay would go on with something else.
+
+It understands English only.
+
+## What it needs
+
+- Home Assistant 2026.12 or newer, with a voice satellite that works. One that cannot start a conversation, such as a Wyoming satellite, does not
+  ask about unfinished stories: say "keep going with the story".
+- A media player for each satellite. With [Music Assistant](https://www.home-assistant.io/integrations/music_assistant/) everything
+  works. A player that cannot go to a place in the middle starts a stopped story from the beginning.
+- Optional: the [Assist Speaker ID](https://github.com/witold-gren/home-assistant-assist-speaker-id) integration (a version with the action
+  `speaker_id.get_speaker`). Then everybody in the family has their own place. Without it, or when a voice is not recognized, the
+  place belongs to the speaker.
+
+## Install
+
+In Home Assistant open the Marketplace, add `https://github.com/klopstack/bedtime-stories` as a custom repository of the type integration,
+and install it. Or copy `custom_components/bedtime_stories` to the same folder in your configuration, and restart.
+
+Then add "Bedtime Stories" under Settings > Devices & services. Choose the shows and how long a story may be. More shows can be added there with
+the address of their RSS feed.
+
+## Which speaker plays
+
+The media player with the same name as the satellite's device, Music Assistant's first. To use another one, give the satellite's device a
+label "Plays on: NAME", with the name of the media player.
+
+## Silence after the story
+
+Music Assistant's Autoplay is switched off on the speaker when a story starts. It is on again when the story is over, a minute after something
+else was started, or 13 hours after a story was stopped. Until then "resume" can go on with it. If Autoplay was off already, it stays off.
+
+On other players the integration has to guess. It stops the player just before the end, and stops what starts by itself then. For that the
+player has to tell how long the episode is, and the episode has to be that long. Music that a person starts in the last five seconds of a story or
+fifteen seconds after it is stopped too, and so it can be when Home Assistant was restarted while the story ended.
+
+## Automations
+
+`bedtime_stories.tell_story` does the same as asking, for example at the press of a button:
+
+```yaml
+action: bedtime_stories.tell_story
+data:
+  satellite: assist_satellite.bedroom
+  topic: dragons # optional
+  how: continue # optional: new, next or continue
+  person: person.anna # optional
+```
+
+`bedtime_stories.refresh` looks for new episodes now instead of once a day, and returns how many stories each show has.
+
+An AI assistant that may control Home Assistant gets a tool for it, for requests in other words.
+
+## How it chooses
+
+- Trailers, news, repeats and episodes marked explicit are left out. Every show has the same chance.
+- Nothing is repeated until everything was told.
+- A story counts as heard in its last minute. One that was stopped goes on half a minute earlier. Stopped in the first minute, it is not offered
+  again, unless it has several parts.
+- It offers to go on for 30 days, and no more after three times "a new one". "The next part" still works then.
+
+## Development
+
+```shell
+uv sync
+uv run pytest -n auto
+uv run ruff check . && uv run ruff format --check .
+```

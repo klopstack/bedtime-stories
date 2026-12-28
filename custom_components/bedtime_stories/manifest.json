@@ -1,0 +1,15 @@
+{
+  "domain": "bedtime_stories",
+  "name": "Bedtime Stories",
+  "after_dependencies": ["media_player"],
+  "codeowners": ["@benklop"],
+  "config_flow": true,
+  "dependencies": ["assist_satellite", "conversation", "llm"],
+  "documentation": "https://github.com/klopstack/bedtime-stories",
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/klopstack/bedtime-stories/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "0.1.0"
+}
