@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import tempfile
 import unicodedata
 import xml.etree.ElementTree as ET
 from datetime import UTC, datetime
@@ -25,6 +26,13 @@ def file_name(title: str) -> str:
     """ "The Tale of Benjamin Bunny" as "the-tale-of-benjamin-bunny"."""
     plain = unicodedata.normalize("NFKD", title).encode("ascii", "ignore").decode().lower().replace("'", "")
     return re.sub(r"[^a-z0-9]+", "-", plain).strip("-")[:80] or "story"
+
+
+def can_write(folder: Path) -> None:
+    """Raise OSError if not. Better now than after the work of a night."""
+    folder.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryFile(dir=folder):
+        pass
 
 
 def name_for(folder: Path, story: Story) -> str:
@@ -58,7 +66,6 @@ def _write(path: Path, text: str) -> None:
 
 def add(folder: Path, name: str, story: Story, told: Told) -> Path:
     """Put a told story into the folder. One with the same name is replaced."""
-    folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"{name}.mp3"
     new = folder / f".{name}.new"
     tags = {"title": story.title or name, "artist": story.author, "comment": f"{CREDIT} (AI-generated voice)"}

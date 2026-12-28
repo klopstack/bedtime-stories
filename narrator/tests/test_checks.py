@@ -93,7 +93,7 @@ def test_other_spellings_are_fine(text, said):
 
 def test_of_two_wrong_words_the_closer_is_better():
     scores = []
-    for said in ("Kurtishoo he said again", "Curtis he said again"):
+    for said in ("Curtishoo he said again", "Curtis he said again"):
         sound, heard = say(said)
         scores.append(check(sound, [Sentence("Kertyschoo he said again", True)], listener(heard, "-")).score)
     assert 2 <= scores[0] < scores[1]

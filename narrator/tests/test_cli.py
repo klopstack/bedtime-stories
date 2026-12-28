@@ -37,6 +37,15 @@ def test_a_folder_goes_on_after_a_failure(tmp_path):
     assert (out / "rainy-day.mp3").exists() and "Rainy day" in (out / "feed.xml").read_text()
 
 
+def test_a_folder_that_cannot_be_written_is_told_before_the_work(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(cli, "tell", None)
+    (tmp_path / "x.txt").write_text("It rained.")
+    (tmp_path / "out").write_text("not a folder")
+    with pytest.raises(SystemExit):
+        cli.main([str(tmp_path / "x.txt"), str(tmp_path / "out")])
+    assert "out" in capsys.readouterr().err
+
+
 def test_one_file(tmp_path):
     (tmp_path / "x.txt").write_text("It rained.")
     assert cli.main([str(tmp_path / "x.txt"), str(tmp_path / "out"), "--title", "Rain"]) == 0

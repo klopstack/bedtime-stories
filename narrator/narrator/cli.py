@@ -54,6 +54,9 @@ def main(arguments: Sequence[str] | None = None) -> int:
     failed = 0
     if files:
         try:
+            library.can_write(options.library)
+            if many:
+                library.can_write(options.source / "told")
             services = Services(Settings.from_env(os.environ))
         except (ValueError, OSError) as err:
             parser.error(str(err))
@@ -62,7 +65,6 @@ def main(arguments: Sequence[str] | None = None) -> int:
                 try:
                     _tell(file, options.library, services, options.title, options.author)
                     if many:
-                        (options.source / "told").mkdir(exist_ok=True)
                         file.replace(options.source / "told" / file.name)
                 except Exception:  # the other stories can still be told
                     _LOGGER.exception("%s was not told", file.name)
