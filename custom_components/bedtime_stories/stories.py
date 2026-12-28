@@ -267,9 +267,13 @@ def matching(
         return []
     rng = rng or random.Random()
     told = {story_id: index for index, story_id in enumerate(played)}
-    near = [_RELATED.get(word, {word}) for word in wanted]
     month = month or date.today().month
     any_season = not in_season(topic, month)
+    near = [
+        # With an s: "christmas" is "christma" here.
+        {word} | {w for w in _RELATED.get(word, ()) if any_season or in_season(f"{w} {w}s", month)}
+        for word in wanted
+    ]
     for fits in (True, False):
         found: dict[str, tuple[Any, Story]] = {}
         # Of a serial only the beginning. Later volumes and parts come by "next".

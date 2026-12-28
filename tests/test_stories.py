@@ -283,6 +283,21 @@ def test_related_only_in_its_season():
     assert titles("christmas", 6) == titles("xmas", 6) == {"The Santa Puppy"}
 
 
+def test_related_only_in_its_season_by_description():
+    xml = feed(
+        item("The Old Oak", about="A spooky tale for halloween."),
+        item("The Cart", about="A heartwarming christmas story."),
+    )
+    ready = s.prepare({"A": s.read("A", xml)}, {"A": (4, 26)})
+
+    def titles(topic, month):
+        return {x["title"] for x in s.matching(ready, topic, [], month=month)}
+
+    assert titles("something scary", 6) == titles("holiday", 6) == set()
+    assert titles("something scary", 10) == titles("holiday", 10) == {"The Old Oak"}
+    assert titles("holiday", 12) == titles("xmas", 6) == {"The Cart"}
+
+
 def test_whom_to_share_it_with_is_not_what_it_is_about():
     xml = feed(item("The Iron", about="A shirt is creased. Please share it with all worms who despise ironing."))
     ready = s.prepare({"A": s.read("A", xml)}, {"A": (4, 26)})
@@ -290,10 +305,11 @@ def test_whom_to_share_it_with_is_not_what_it_is_about():
 
 
 def test_topics_yaml():
-    """A mistake in it would only lose words, without any error."""
+    """Some mistakes would only lose words, without any error, and others keep the integration from loading."""
     text = Path(s.__file__).with_name("topics.yaml").read_text(encoding="utf-8")
     topics = yaml.safe_load(text)
     assert set(topics) == {"same", "related"}
+    assert all(isinstance(topic, str) for topic in topics["related"])  # not off, no and the like
     assert all(isinstance(word, str) for group in [*topics["same"], *topics["related"].values()] for word in group)
     same = [word for group in topics["same"] for word in s.words(" ".join(group))]
     assert len(same) == len(set(same))
