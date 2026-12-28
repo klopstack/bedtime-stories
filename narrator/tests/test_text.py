@@ -17,7 +17,7 @@ Produced by Some People and the Proofreading Team (https://www.example.org).
 
 THE TALE OF
 
-Author of "The Tale of a Dog," etc
+_Author of "The Tale of a Dog," etc_
 
 FREDERICK PRINTER & CO.
 
@@ -81,10 +81,66 @@ def test_no_word_of_a_book_is_lost(text):
     assert story.left_out == ["THE TALE", "Copyright, 1904"]
 
 
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ("E-text prepared by A\n\nNote: there is also an HTML version (http://x).\n\nTranscriber's note:", ""),
+        ("[Transcriber's Note: spelling kept.]", ""),
+        ("", "[Transcriber's Note: page 7 is missing.]\n\nThe cat found a mouse."),
+        ("", "Transcriber's Note: page 7 is missing.\n\nThe cat found a mouse. It ran and ran, and the cat ran too."),
+    ],
+)
+def test_a_note_does_not_end_the_story(before, after):
+    story = book(f"{before}\n\nOnce there was a cat in a big house.\n\nIt slept.\n\n{after}")
+    said = [s.text for s in story.sentences[2:]]
+    assert said[:2] == ["Once there was a cat in a big house.", "It slept."]
+    assert ("The cat found a mouse." in said) is bool(after)
+
+
+def test_a_picture_in_the_first_sentence():
+    text = "THE TALE\n\nOnce there was a mouse, and her name was\n\n[Illustration]\n\nMrs. Tittlemouse.\n\nShe ran."
+    assert book(text).sentences[2].text == "Once there was a mouse, and her name was Mrs. Tittlemouse."
+
+
+def test_a_book_that_is_not_understood_is_refused():
+    with pytest.raises(ValueError, match=r"Only .* words"):
+        book("COPYRIGHT PAGE\n\n" * 200 + "Once there was a cat in a big house.")
+
+
+def test_the_printer_before_and_after():
+    story = book(
+        "LONDON\nFREDERICK PRINTER AND CO.\n1904\n[All rights reserved]\n\nOnce a cat came to the house.\n\n"
+        "THE END\n\nPRINTED BY E. PRINTER,\nTHE PRESS, LONDON, S.E.\n\nFREDERICK PRINTER & Co."
+    )
+    assert [s.text for s in story.sentences[2:]] == ["Once a cat came to the house.", "The end."]
+    assert len(story.left_out) == 3
+
+
+def test_headings_stand_alone():
+    said = [
+        s.text for s in book("Once a cat came to the house.\n\nCHAPTER II\n\nTHE DOG\n\nThen a dog came.").sentences
+    ]
+    assert said[3:] == ["CHAPTER II", "THE DOG", "Then a dog came."]
+
+
+def test_spaces_after_the_marker():
+    text = "x\n*** START OF THE PROJECT GUTENBERG EBOOK T ***  \nOnce a cat came home.\n *** END OF THE PROJECT ***"
+    assert [s.text for s in read(text).sentences[1:]] == ["Once a cat came home."]
+
+
+@pytest.mark.parametrize("line", ["---", "* * *", "#", "~ ~ ~"])
+def test_scene_breaks(line):
+    story = read(f"It rained.\n\n{line}\n\nThe sun came.")
+    assert [(s.text, s.scene) for s in story.sentences[1:]] == [("It rained.", True), ("The sun came.", True)]
+
+
 def test_pictures_and_notes_in_a_book():
-    text = "Once a cat went to the sea.\n\n[Illustration: a cat\n\nand a dog]\nThen it swam."
+    text = "Once a cat went to the sea.\n\n[Illustration: a cat\n\nand a dog]\nThen it swam all the way home again."
     story = book(text + "\n\nTranscriber's Note: old spelling.\n\nMore.")
-    assert [s.text for s in story.sentences[2:]] == ["Once a cat went to the sea.", "Then it swam."]
+    assert [s.text for s in story.sentences[2:]] == [
+        "Once a cat went to the sea.",
+        "Then it swam all the way home again.",
+    ]
     assert story.left_out == ["Transcriber's Note: old spelling.", "More."]
 
 

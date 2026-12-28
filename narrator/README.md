@@ -16,7 +16,7 @@ A story of eight minutes takes about twelve. So it is something for the night, n
 ## What goes in
 
 A plain text file with an empty line between the paragraphs and `* * *` between scenes, or a book as it comes from Project Gutenberg (the title page, pictures
-and license are left out, and it says what). A plain text may begin with the lines `Title: ...` and `Author: ...`; else its file name is the title.
+and license are left out, and it says what). A plain text may begin with the lines `Title: ...` and `Author: ...`; else its file name is the title. One story in a file, not a whole collection. Look at the beginning and end of a new book's `.script.txt`: every printer put other things there.
 
 ## What it does
 
@@ -43,7 +43,7 @@ The integration skips titles that do not look like a story, such as "The Surpris
 | `NARRATOR_LISTENER_URL`, `NARRATOR_LISTENER_MODEL` | Speech-to-text with the times of words, OpenAI-compatible, such as Parakeet |
 | `NARRATOR_VOICE` | A WAV file of 10 to 20 seconds in the narrator's voice, with the exact words in a `.txt` file of the same name |
 
-Breeze can invent a voice from a description: give it `--instruction` and no reference. Take several and keep a clear, lively one; everything the
+Breeze can invent a voice from a description: `breeze-cli MODEL --instruction "A warm, lively woman ..." --text "..." --output voice.wav`. Take several and keep a clear, lively one; everything the
 narrator says will sound like it. Use the voice of a real person only with their permission.
 
 ## License of the voice

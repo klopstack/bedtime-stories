@@ -66,6 +66,14 @@ def test_stories_with_the_same_title(tmp_path):
     assert [put(tmp_path, t).name for t in ("雨", "雪")] == ["story.mp3", "story-by-ann-bo.mp3"]
 
 
+def test_the_integration_sees_both_stories_with_the_same_title(tmp_path):
+    put(tmp_path, "The Cat", author="Ann")
+    put(tmp_path, "The Cat", author="Bob")
+    library.write_feed(tmp_path, "http://x", "S")
+    found = integration().read("S", (tmp_path / "feed.xml").read_bytes())
+    assert {s["title"] for s in found} == {"The Cat, by Ann", "The Cat, by Bob"}
+
+
 def test_a_removed_story_leaves_the_feed(tmp_path):
     put(tmp_path, "Rain").unlink()
     assert library.write_feed(tmp_path, "http://x", "S") == 0

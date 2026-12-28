@@ -74,20 +74,42 @@ class Report:
         )
 
 
+_ORDINALS = {"one": "first", "two": "second", "three": "third", "five": "fifth", "eight": "eighth", "nine": "ninth"}
+_ORDINALS |= {"twelve": "twelfth"}
+
+
 def _number(value: int) -> list[str]:
     if value < 20:
         return [_ONES[value]]
     if value < 100:
         return [_TENS[value // 10 - 2], *(_number(value % 10) if value % 10 else [])]
-    return [_ONES[value // 100], "hundred", *(["and", *_number(value % 100)] if value % 100 else [])]
+    if value < 1000:
+        return [_ONES[value // 100], "hundred", *(["and", *_number(value % 100)] if value % 100 else [])]
+    rest = value % 1000
+    return [*_number(value // 1000), "thousand", *(["and"] if 0 < rest < 100 else []), *(_number(rest) if rest else [])]
 
 
 def words(text: str) -> list[str]:
-    """The words, as they are compared. Numbers below 1000 are written out."""
+    """The words, as they are compared. Numbers below a million are written out."""
+    text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text.lower().replace("'", "").replace("’", ""))
     out = []
-    for word in re.findall(r"[a-z]+|\d+", text.lower().replace("'", "").replace("’", "")):
-        out += _number(int(word)) if word.isdigit() and int(word) < 1000 else [word]
+    for digits, ordinal, word in re.findall(r"(\d+)(st|nd|rd|th)?|([a-z]+)", text):
+        if not digits:
+            out.append(word)
+        elif int(digits) >= 1_000_000:
+            out.append(digits)
+        else:
+            out += _number(int(digits))
+            if ordinal:
+                out[-1] = _ORDINALS.get(out[-1], re.sub("y$", "ie", out[-1]) + "th")
     return out
+
+
+def _sounds(word: str) -> str:
+    """The consonants, about as they sound: the same for "sewn" and "sown", but not for "house" and "mouse"."""
+    word = re.sub("^kn", "n", re.sub("^wr", "r", word)).replace("gh", "").replace("ph", "f").replace("ck", "k")
+    word = word.replace("c", "k")
+    return re.sub(r"(.)\1+", r"\1", word[:1] + re.sub("[aeiouyw]", "", word[1:]))
 
 
 def _likeness(text: str, heard: str) -> float:
@@ -98,9 +120,13 @@ def _same(text: list[str], heard: list[str]) -> bool:
     """Whether it is only spelled in another way: "Macgregor", or "tritt rot" for "trit-trot"."""
     if len(text) == len(heard):
         for a, b in zip(text, heard, strict=True):
+            if a == b:
+                continue
             opposite = a.endswith("nt") != b.endswith("nt") and a.removesuffix("nt") == b.removesuffix("nt")
             opposite |= a.removeprefix("un") == b.removeprefix("un")
-            if a != b and (opposite or a in _SMALL or b in _SMALL):
+            if opposite or a in _SMALL or b in _SMALL:
+                return False
+            if max(len(a), len(b)) <= 6 and _sounds(a) != _sounds(b):  # one letter makes another word of a short one
                 return False
     return _likeness("".join(text), "".join(heard)) >= 0.7
 

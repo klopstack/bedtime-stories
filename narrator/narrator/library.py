@@ -8,6 +8,7 @@ import re
 import tempfile
 import unicodedata
 import xml.etree.ElementTree as ET
+from collections import Counter
 from datetime import UTC, datetime
 from email.utils import format_datetime
 from pathlib import Path
@@ -104,12 +105,15 @@ def write_feed(folder: Path, address: str, show: str) -> int:
         for path in folder.glob("*.json")
         if path.with_suffix(".mp3").exists()
     ]
+    titles = Counter(file_name(about["title"]) for _, about in stories)
     for path, about in sorted(stories, key=lambda s: (s[1]["added"], s[0].name), reverse=True):
         sound = path.with_suffix(".mp3")
         url = f"{address.rstrip('/')}/{quote(sound.name)}"
         by = f"By {about['author']}. " if about["author"] else ""
         item = ET.SubElement(channel, "item")
-        ET.SubElement(item, "title").text = about["title"]
+        # The integration takes two stories with the same title for one.
+        twin = titles[file_name(about["title"])] > 1 and about["author"]
+        ET.SubElement(item, "title").text = about["title"] + (f", by {about['author']}" if twin else "")
         ET.SubElement(item, "description").text = f"{by}{about['opening']} ({CREDIT}, an AI-generated voice.)"
         ET.SubElement(item, "enclosure", {"url": url, "length": str(sound.stat().st_size), "type": "audio/mpeg"})
         ET.SubElement(item, "guid", {"isPermaLink": "false"}).text = path.stem

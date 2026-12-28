@@ -46,6 +46,14 @@ def test_a_folder_that_cannot_be_written_is_told_before_the_work(tmp_path, monke
     assert "out" in capsys.readouterr().err
 
 
+def test_told_texts_are_all_kept(tmp_path):
+    for text in ("One.", "Two."):
+        (tmp_path / "story.txt").write_text(text)
+        assert cli.main([str(tmp_path), str(tmp_path / "out")]) == 0
+    assert (tmp_path / "told/story.txt").read_text() == "One."
+    assert (tmp_path / "told/story-2.txt").read_text() == "Two."
+
+
 def test_one_file(tmp_path):
     (tmp_path / "x.txt").write_text("It rained.")
     assert cli.main([str(tmp_path / "x.txt"), str(tmp_path / "out"), "--title", "Rain"]) == 0

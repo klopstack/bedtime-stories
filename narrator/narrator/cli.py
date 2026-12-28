@@ -18,6 +18,14 @@ from .text import read
 _LOGGER = logging.getLogger("narrator")
 
 
+def _put_away(file: Path, folder: Path) -> None:
+    to, number = folder / file.name, 2
+    while to.exists():
+        to = folder / f"{file.stem}-{number}{file.suffix}"
+        number += 1
+    file.replace(to)
+
+
 def _tell(source: Path, folder: Path, services: Services, title: str = "", author: str = "") -> None:
     text = source.read_text(encoding="utf-8")
     story = read(text, title, author)
@@ -65,7 +73,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
                 try:
                     _tell(file, options.library, services, options.title, options.author)
                     if many:
-                        file.replace(options.source / "told" / file.name)
+                        _put_away(file, options.source / "told")
                 except Exception:  # the other stories can still be told
                     _LOGGER.exception("%s was not told", file.name)
                     failed += 1

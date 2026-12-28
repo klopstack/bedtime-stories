@@ -65,7 +65,8 @@ def test_a_muffled_voice():
 
 def test_words():
     assert words("Trit-trot, it's Breeze TTS 2!") == ["trit", "trot", "its", "breeze", "tts", "two"]
-    assert words("In 1902") == ["in", "1902"]
+    assert words("1,000 and 10,000") == words("1000 and ten thousand")
+    assert words("the 3rd, 12th, 20th and 21st") == words("the third, twelfth, twentieth and twenty-first")
     assert words("13, 20, 45 and 120") == words("thirteen, twenty, forty-five and one hundred and twenty")
 
 
@@ -76,6 +77,10 @@ def test_words():
         ("She was unhappy that day", "She was happy that day"),
         ("Then he went home", "Then she went home"),
         ("It was the mother cat", "It was the other cat"),
+        ("Then I can't swim", "Then I can swim"),
+        ("There was a house", "There was a mouse"),
+        ("There was a goat", "There was a boat"),
+        ("It was the night", "It was the light"),
     ],
 )
 def test_words_that_sound_alike_and_mean_something_else(text, said):
@@ -84,7 +89,13 @@ def test_words_that_sound_alike_and_mean_something_else(text, said):
 
 
 @pytest.mark.parametrize(
-    ("text", "said"), [("Mr. McGregor's garden", "Mr MacGregor's garden"), ("camomile", "chamomile")]
+    ("text", "said"),
+    [
+        ("Mr. McGregor's garden", "Mr MacGregor's garden"),
+        ("camomile", "chamomile"),
+        ("it was sown", "it was sewn"),
+        ("then the knight", "then the night"),
+    ],
 )
 def test_other_spellings_are_fine(text, said):
     sound, heard = say(said)
