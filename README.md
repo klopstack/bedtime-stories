@@ -67,7 +67,7 @@ An AI assistant that may control Home Assistant gets a tool for it, for requests
 
 - Trailers, news, repeats and episodes marked explicit are left out. Every show has the same chance.
 - A topic also finds what belongs to it: "farm animals" finds a story about a cow. The words are in
-  [topics.py](custom_components/bedtime_stories/topics.py), more are welcome.
+  [topics.yaml](custom_components/bedtime_stories/topics.yaml), more are welcome.
 - Nothing is repeated until everything was told.
 - A story counts as heard in its last minute. One that was stopped goes on half a minute earlier. Stopped in the first minute, it is not offered
   again, unless it has several parts.

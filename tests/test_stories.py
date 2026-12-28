@@ -4,9 +4,9 @@ import random
 from pathlib import Path
 
 import pytest
+import yaml
 
 from custom_components.bedtime_stories import stories as s
-from custom_components.bedtime_stories.topics import ALSO, SAME
 
 
 def item(title, length="15:00", extra="", url="https://x/a.mp3", about="A tale."):
@@ -269,9 +269,16 @@ def test_not_related(topic, title):
     assert s.matching(ready, topic, []) == []
 
 
-def test_each_topic_is_written_once():
-    same = [word for group in SAME for word in s.words(group)]
+def test_topics_yaml():
+    """A mistake in it would only lose words, without any error."""
+    text = Path(s.__file__).with_name("topics.yaml").read_text(encoding="utf-8")
+    topics = yaml.safe_load(text)
+    assert set(topics) == {"same", "related"}
+    assert all(isinstance(word, str) for group in [*topics["same"], *topics["related"].values()] for word in group)
+    same = [word for group in topics["same"] for word in s.words(" ".join(group))]
     assert len(same) == len(set(same))
-    topics = [next(iter(s.words(topic))) for topic in ALSO]
-    assert len(topics) == len(set(topics))
-    assert all(len(s.words(topic)) == 1 for topic in ALSO)
+    # Of a key that is there twice, YAML keeps only the last.
+    keys = [key.value for key, _ in yaml.compose(text).value[1][1].value]
+    assert all(len(s.words(key)) == 1 for key in keys)
+    related = [next(iter(s.words(key))) for key in keys]
+    assert len(related) == len(set(related))

@@ -6,9 +6,10 @@ import random
 import re
 import xml.etree.ElementTree as ET
 from collections.abc import Iterable, Mapping, Sequence
+from pathlib import Path
 from typing import Any
 
-from .topics import ALSO, SAME
+import yaml
 
 PARSER = 4  # of the saved list: raise it when read() gives something else for the same feed
 
@@ -161,19 +162,21 @@ def topic_words(topic: str) -> set[str]:
     return words(topic) - _FILLER
 
 
-def _related() -> dict[str, set[str]]:
-    """The words of topics.py by word, "ponies" as "pony"."""
-    same = {word: words(group) for group in SAME for word in words(group)}
-    also = {next(iter(words(topic))): words(more) for topic, more in ALSO.items()}
+def _read_topics() -> dict[str, set[str]]:
+    """What topics.yaml says about each word, "ponies" as "pony"."""
+    topics = yaml.safe_load(Path(__file__).with_name("topics.yaml").read_text(encoding="utf-8"))
+    same = {word: group for line in topics["same"] for group in [words(" ".join(line))] for word in group}
+    also = {next(iter(words(topic))): words(" ".join(more)) for topic, more in topics["related"].items()}
     out = {}
     for topic in {*same, *also}:
-        topics = same.get(topic, {topic})
-        more = set[str]().union(*(also.get(word, ()) for word in topics))
-        out[topic] = topics.union(more, *(same.get(word, ()) for word in more))
+        alike = same.get(topic, {topic})
+        more = set[str]().union(*(also.get(word, ()) for word in alike))
+        out[topic] = alike.union(more, *(same.get(word, ()) for word in more))
     return out
 
 
-_RELATED = _related()
+# Read once, with the module, which Home Assistant imports outside its event loop.
+_RELATED = _read_topics()
 # In brackets are mostly the films an actor was in: "Office Space" is not about space.
 _BRACKETS = re.compile(r"[(\[][^)\]]*[)\]]?")
 _NOT_ABOUT = re.compile(
