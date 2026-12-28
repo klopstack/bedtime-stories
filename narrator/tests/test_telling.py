@@ -1,5 +1,6 @@
 from narrator import telling
 from narrator.checks import Heard
+from narrator.sound import NoSoundError
 from narrator.telling import tell
 from narrator.text import read
 
@@ -40,6 +41,21 @@ def test_only_the_bad_passage_is_recorded_again():
     models = Models(bad=2)
     told = tell(STORY, models)
     assert len(models.takes) == 5 and not told.doubts
+
+
+def test_a_take_without_sound_is_only_a_bad_take(monkeypatch):
+    models = Models()
+    speak, calls = models.speak, []
+
+    def sometimes(text, instruction, seed):
+        calls.append(seed)
+        if len(calls) == 2:
+            raise NoSoundError("nothing")
+        return speak(text, instruction, seed)
+
+    monkeypatch.setattr(models, "speak", sometimes)
+    assert not tell(STORY, models).doubts
+    assert len(calls) == 4
 
 
 def test_what_stays_bad_is_reported_with_its_place():

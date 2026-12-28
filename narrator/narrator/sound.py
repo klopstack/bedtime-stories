@@ -17,6 +17,11 @@ SILENT = -45  # dB; below it is nothing, at the ends
 SHORT_PAUSE = 0.75  # seconds; a pause between paragraphs is made at least this long
 HEAD, TAIL = 0.15, 0.25  # seconds kept around the words, so that no soft sound is lost
 
+
+class NoSoundError(RuntimeError):
+    """The narrator said nothing."""
+
+
 type Sound = np.ndarray
 type Pause = tuple[int, int]  # first and last + 1 frame
 
@@ -69,13 +74,15 @@ def lengthen(sound: Sound, pause: Pause) -> tuple[int, Sound]:
     It is the quietest part of the pause itself, backwards and forwards: no cut can be heard, and no dead silence.
     """
     begin, finish = pause
-    half = min(int((SHORT_PAUSE - (finish - begin) / 100) / 2 * RATE), int((finish - begin) * FRAME * 0.45))
-    if half < 0.02 * RATE:
+    missing = SHORT_PAUSE - (finish - begin) / 100
+    if missing < 0.04:
         return 0, sound[:0]
+    times = int(np.ceil(missing / 2 / ((finish - begin) / 100 * 0.45)))
+    half = int(missing / 2 / times * RATE)
     places = range(begin * FRAME + half, finish * FRAME + 1, FRAME // 4)
     place = min(places, key=lambda at: float((sound[at - half : at] ** 2).sum()))
     part = sound[place - half : place]
-    return place, np.concatenate([part[::-1], part])
+    return place, np.concatenate([part[::-1], part] * times)
 
 
 def trim(sound: Sound, pauses: Sequence[Pause]) -> tuple[Sound, float]:
@@ -83,7 +90,7 @@ def trim(sound: Sound, pauses: Sequence[Pause]) -> tuple[Sound, float]:
     heard = levels(sound)
     loud = np.where(heard > SILENT)[0]
     if not len(loud):
-        raise ValueError("The recording is silent")
+        raise NoSoundError("The recording is silent")
     start = max(0, loud[0] * FRAME - int(HEAD * RATE))
     end = min(len(sound), (loud[-1] + 1) * FRAME + int(TAIL * RATE))
     out, at = [], start

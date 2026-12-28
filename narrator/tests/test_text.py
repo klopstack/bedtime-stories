@@ -60,6 +60,34 @@ def test_a_book_from_gutenberg():
     ]
 
 
+def book(text):
+    line = "PROJECT GUTENBERG EBOOK T ***"
+    return read(f"Title: T\n*** START OF THE {line}\n{text}\n*** END OF THE {line}")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Once a cat lived in the house.\n\n1000 mice came to the house that very night.\n\nThey ate all.",
+        "Once a cat lived in the house.\n\nPrinted on the door were the words: go away.\n\nIt went.",
+        'It was raining.\n\n"Help!" cried Tom.\n\nOnce there was a cat who liked rain.',
+        "    It was raining all day long.\n\n    The cat slept.",
+        "Rain. Cat. Sun.",
+    ],
+)
+def test_no_word_of_a_book_is_lost(text):
+    story = book("THE TALE\n\nCopyright, 1904\n\n" + text)
+    assert " ".join(s.text for s in story.sentences[2:]) == " ".join(text.split())
+    assert story.left_out == ["THE TALE", "Copyright, 1904"]
+
+
+def test_pictures_and_notes_in_a_book():
+    text = "Once a cat went to the sea.\n\n[Illustration: a cat\n\nand a dog]\nThen it swam."
+    story = book(text + "\n\nTranscriber's Note: old spelling.\n\nMore.")
+    assert [s.text for s in story.sentences[2:]] == ["Once a cat went to the sea.", "Then it swam."]
+    assert story.left_out == ["Transcriber's Note: old spelling.", "More."]
+
+
 def test_a_plain_text_is_kept_whole():
     story = read("Rain\n\nIt rained:\n\nall day\n")
     assert [s.text for s in story.sentences] == ["Narrated with Breeze TTS 2.", "Rain", "It rained:", "all day"]
@@ -70,6 +98,15 @@ def test_a_title_in_the_text_or_given():
     assert read(text).sentences[0].text == "Rain, by Bo."
     assert read(text, title="Snow").sentences[0].text == "Snow, by Bo."
     assert read("It rained.", title="Rain").sentences[0].text == "Rain."
+
+
+@pytest.mark.parametrize("head", ["Title: Rain\nAuthor: Bo\n", "Title: Rain\n\nAuthor: Bo\n\n"])
+def test_the_empty_line_after_the_title_is_not_needed(head):
+    assert [s.text for s in read(head + "It rained.").sentences][::2] == ["Rain, by Bo.", "It rained."]
+
+
+def test_characters_that_are_no_text():
+    assert read("It\x02 rained.\x0cThen\ufffe sun.", title="Ra\x01in").sentences[2].text == "It rained."
 
 
 def test_no_story():

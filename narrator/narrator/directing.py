@@ -89,10 +89,38 @@ def numbered(sentences: Sequence[Sentence]) -> str:
     return out
 
 
+def inside_speech(sentences: Sequence[Sentence]) -> set[int]:
+    """After which sentences (from 0) a passage should not end, because somebody is speaking.
+
+    A speech that is too long for one passage may be divided. Quotes that do not come in pairs in a paragraph say
+    nothing: a speech over several paragraphs opens in each and closes in the last.
+    """
+    out: set[int] = set()
+    begin = 0
+    while begin < len(sentences):
+        end = begin + 1
+        while end < len(sentences) and not sentences[end].paragraph:
+            end += 1
+        speech: list[int] = []
+        speaking = False
+        if sum(s.text.count('"') for s in sentences[begin:end]) % 2 == 0:
+            for index in range(begin, end):
+                speaking ^= sentences[index].text.count('"') % 2 == 1
+                if speaking or speech:
+                    speech.append(index)
+                if speech and not speaking:
+                    if len(" ".join(sentences[i].text for i in speech)) <= LONGEST:
+                        out.update(speech[:-1])
+                    speech = []
+        begin = end
+    return out
+
+
 def plan(answer: str, sentences: Sequence[Sentence]) -> tuple[list[Passage], list[str]]:
     """The passages in the model's answer, and what is wrong with them."""
     passages: list[Passage] = []
     wrong: list[str] = []
+    speaking = inside_speech(sentences)
     expected = 1
     for line in filter(None, map(str.strip, answer.splitlines())):
         found = _LINE.fullmatch(line)
@@ -111,7 +139,7 @@ def plan(answer: str, sentences: Sequence[Sentence]) -> tuple[list[Passage], lis
             wrong.append(f"Passage {first}-{last} has {size} characters; split it.")
         if any(s.scene for s in some[1:]):
             wrong.append(f"A scene break falls inside passage {first}-{last}; start a new passage there.")
-        if sum(s.text.count('"') for s in some) % 2:
+        if last - 1 in speaking:
             wrong.append(f"Passage {first}-{last} ends inside a speech.")
         holds = [int(number) for number in re.findall(r"\d+", found[5] or "")]
         wrong += [f"hold {n} must be the last sentence of passage {first}-{last}." for n in holds if n != last]

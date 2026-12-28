@@ -10,7 +10,7 @@ from typing import Protocol
 
 from .checks import Heard, Report, check
 from .directing import Message, Passage, direct
-from .sound import RATE, Sound, join
+from .sound import RATE, NoSoundError, Sound, join
 from .text import Story
 
 _LOGGER = logging.getLogger(__name__)
@@ -50,13 +50,20 @@ def record(passages: Sequence[Passage], models: Models) -> list[tuple[Sound, Rep
             waiting = []
             for index in todo:
                 passage = passages[index]
-                sound = models.speak(passage.text, passage.instruction, 1000 * take + index + 1)
+                try:
+                    sound = models.speak(passage.text, passage.instruction, 1000 * take + index + 1)
+                except NoSoundError as err:
+                    _LOGGER.info("Passage %d, take %d: %s", index + 1, take + 1, err)
+                    continue
                 waiting.append((index, sound, pool.submit(check, sound, passage.sentences, models.listen)))
             for index, sound, checked in waiting:
                 report = checked.result()
                 _LOGGER.info("Passage %d, take %d: %s", index + 1, take + 1, report)
                 if index not in best or report.score < best[index][1].score:
                     best[index] = (sound, report)
+    for index, passage in enumerate(passages):
+        if index not in best:
+            raise NoSoundError(f"There is no recording of: {passage.text[:60]}")
     return [best[index] for index in range(len(passages))]
 
 
@@ -71,6 +78,6 @@ def tell(story: Story, models: Models, directed: Callable[[list[Passage]], None]
     doubts = [
         f'{int(begin) // 60}:{int(begin) % 60:02d} "{passage.text[:50]}": {report}'
         for passage, begin, (_, report) in zip(passages, begins, recordings, strict=True)
-        if not report.good or report.missed
+        if not report.good
     ]
     return Told(sound, passages, doubts)

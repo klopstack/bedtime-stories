@@ -4,7 +4,7 @@ import subprocess
 import numpy as np
 import pytest
 
-from narrator.sound import QUIET, RATE, find_pause, join, levels, to_mp3, trim
+from narrator.sound import QUIET, RATE, NoSoundError, find_pause, join, levels, to_mp3, trim
 
 from .fakes import quiet, tone
 
@@ -33,13 +33,20 @@ def test_a_short_pause_gets_longer_without_a_click_or_dead_silence():
     assert levels(middle).min() > -75
 
 
+@pytest.mark.parametrize("seconds", [0.1, 0.2, 0.3, 0.6])
+def test_every_short_pause_gets_long_enough(seconds):
+    sound = np.concatenate([tone(1), quiet(seconds), tone(1)])
+    out, _ = trim(sound, [(100, 100 + round(seconds * 100))])
+    assert longest_pause(out) == pytest.approx(0.75, abs=0.05)
+
+
 def test_the_narrators_own_pause_stays():
     sound = np.concatenate([tone(1), quiet(1.1), tone(1)])
     assert len(trim(sound, [(100, 210)])[0]) == len(sound)
 
 
 def test_silence_is_an_error():
-    with pytest.raises(ValueError, match="silent"):
+    with pytest.raises(NoSoundError, match="silent"):
         trim(np.zeros(RATE), [])
 
 

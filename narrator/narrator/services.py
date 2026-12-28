@@ -13,7 +13,7 @@ import numpy as np
 
 from .checks import Heard
 from .directing import Message
-from .sound import RATE, Sound, to_wav
+from .sound import RATE, NoSoundError, Sound, to_wav
 
 STRENGTH = 2.5  # how much Breeze follows the direction; from about 4 it sounds harsh
 TRIES = 5
@@ -56,7 +56,7 @@ class Services:
         for attempt in range(1, TRIES + 1):
             try:
                 answer = self._http.post(url, **what)
-                if answer.status_code not in (409, 429, 500, 502, 503, 504):
+                if answer.status_code not in (409, 429) and answer.status_code < 500:
                     answer.raise_for_status()
                     return answer
                 problem = f"{answer.status_code} {answer.text[:200]}"
@@ -88,7 +88,7 @@ class Services:
         )
         sound = np.frombuffer(answer.content[: len(answer.content) // 2 * 2], "<i2") / 32768
         if len(sound) < RATE // 4:
-            raise RuntimeError(f"Breeze gave no sound for: {text[:60]}")
+            raise NoSoundError(f"Breeze gave no sound for: {text[:60]}")
         return sound
 
     def listen(self, sound: Sound) -> list[Heard]:

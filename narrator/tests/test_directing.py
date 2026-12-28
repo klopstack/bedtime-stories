@@ -48,6 +48,18 @@ def test_a_bad_plan(answer, problem):
     assert problem in " ".join(plan(answer, STORY)[1])
 
 
+def test_a_very_long_speech_may_be_divided():
+    part = "a" * 200 + "."
+    story = [Sentence('"' + part, True), Sentence(part), Sentence(part + '" he said.')]
+    assert not plan("1-2 | same | a\n3 | same | b", story)[1]
+
+
+def test_quotes_that_are_not_in_pairs():
+    story = [Sentence('"I went out.', True), Sentence('"Then I came home," he said.', True), Sentence("He slept.")]
+    assert not plan("1 | same | a\n2-3 | same | b", story)[1]
+    assert not plan("1 | same | a\n2 | same | b", [Sentence('It was 5" wide.', True), Sentence("He slept.")])[1]
+
+
 def test_long_passages_are_split():
     long = [Sentence("x" * 300, paragraph=True), Sentence("y" * 300)]
     assert "split it" in " ".join(plan("1-2 | same | a", long)[1])

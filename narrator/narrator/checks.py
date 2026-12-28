@@ -16,12 +16,28 @@ GOOD = 2  # a recording that scores less is good enough
 MUFFLED = -40  # dB above 4 kHz against below; a clear voice has -15 to -35
 SLOWEST, FASTEST = 105, 200  # words per minute
 
-_NUMBERS = dict(
-    enumerate(
-        ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"],
-        1,
-    )
-)
+_ONES = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"]
+_ONES += ["thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"]
+_TENS = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"]
+# Small words that sound alike and mean something else
+_SMALL = {
+    "he",
+    "she",
+    "his",
+    "her",
+    "him",
+    "hers",
+    "it",
+    "its",
+    "they",
+    "them",
+    "we",
+    "you",
+    "no",
+    "not",
+    "now",
+    "other",
+}
 
 
 @dataclass
@@ -53,25 +69,50 @@ class Report:
     def __str__(self) -> str:
         pauses = " ".join(f"{(end - begin) / 100:.2f}" for begin, end in self.pauses)
         return (
-            f"score {self.score:.0f}, wrong {self.wrong}, clipped {self.clipped}, {self.speed} words a minute, "
+            f"score {self.score:.1f}, wrong {self.wrong}, clipped {self.clipped}, {self.speed} words a minute, "
             f"clearness {self.clearness:.0f} dB, pauses [{pauses}], missed {self.missed}"
         )
 
 
+def _number(value: int) -> list[str]:
+    if value < 20:
+        return [_ONES[value]]
+    if value < 100:
+        return [_TENS[value // 10 - 2], *(_number(value % 10) if value % 10 else [])]
+    return [_ONES[value // 100], "hundred", *(["and", *_number(value % 100)] if value % 100 else [])]
+
+
 def words(text: str) -> list[str]:
-    """The words, as they are compared."""
-    found = re.findall(r"[a-z]+|\d+", text.lower().replace("'", "").replace("’", ""))
-    return [_NUMBERS.get(int(word), word) if word.isdigit() else word for word in found]
+    """The words, as they are compared. Numbers below 1000 are written out."""
+    out = []
+    for word in re.findall(r"[a-z]+|\d+", text.lower().replace("'", "").replace("’", "")):
+        out += _number(int(word)) if word.isdigit() and int(word) < 1000 else [word]
+    return out
+
+
+def _likeness(text: str, heard: str) -> float:
+    return SequenceMatcher(None, text.replace(" ", ""), heard.replace(" ", ""), False).ratio()
+
+
+def _same(text: list[str], heard: list[str]) -> bool:
+    """Whether it is only spelled in another way: "Macgregor", or "tritt rot" for "trit-trot"."""
+    if len(text) == len(heard):
+        for a, b in zip(text, heard, strict=True):
+            opposite = a.endswith("nt") != b.endswith("nt") and a.removesuffix("nt") == b.removesuffix("nt")
+            opposite |= a.removeprefix("un") == b.removeprefix("un")
+            if a != b and (opposite or a in _SMALL or b in _SMALL):
+                return False
+    return _likeness("".join(text), "".join(heard)) >= 0.7
 
 
 def _compare(text: list[str], heard: list[str], where: list[int]) -> tuple[dict[int, int], list[tuple[str, str]]]:
-    """Which word of the text is which heard one, and what differs. "Trit-trot" may be heard as "tritt rot"."""
+    """Which word of the text is which heard one, and what differs."""
     place: dict[int, int] = {}
     wrong = []
     for kind, a, b, c, d in SequenceMatcher(None, text, heard, False).get_opcodes():
         if kind == "equal":
             place.update({a + step: where[c + step] for step in range(b - a)})
-        elif SequenceMatcher(None, "".join(text[a:b]), "".join(heard[c:d]), False).ratio() < 0.7:
+        elif kind != "replace" or not _same(text[a:b], heard[c:d]):
             wrong.append((" ".join(text[a:b]), " ".join(heard[c:d])))
         else:
             place[a], place[b - 1] = where[c], where[d - 1]
@@ -120,6 +161,15 @@ def _clearness(sound: Sound) -> float:
     return min(out)
 
 
+def _late(word: Heard) -> float:
+    """A time near its end. The times are not exact, and the pause before a short word is not the one after it."""
+    return max(word.end - 0.35, (word.start + word.end) / 2)
+
+
+def _early(word: Heard) -> float:
+    return min(word.start + 0.25, (word.start + word.end) / 2)
+
+
 def check(sound: Sound, sentences: Sequence[Sentence], listen: Callable[[Sound], list[Heard]]) -> Report:
     """Compare a recording with its text."""
     text: list[str] = []
@@ -141,15 +191,18 @@ def check(sound: Sound, sentences: Sequence[Sentence], listen: Callable[[Sound],
         before, after = place.get(index - 1), place.get(index)
         pause = None
         if before is not None or after is not None:
-            start = heard[before].end - 0.35 if before is not None else heard[after].start - 0.8
-            end = heard[after].start + 0.25 if after is not None else heard[before].end + 0.8
+            start = _late(heard[before]) if before is not None else heard[after].start - 0.8
+            end = _early(heard[after]) if after is not None else heard[before].end + 0.8
             pause = find_pause(loudness, start, end)
-        if pause:
+        if pause and pause not in report.pauses:
             report.pauses.append(pause)
         else:
             report.missed += 1
 
     report.score = 2 * sum(max(len(a.split()), len(b.split())) for a, b in wrong) + 2 * len(report.clipped)
-    report.score += 2 * (report.clearness < MUFFLED) + report.missed + sum(b - a < 45 for a, b in report.pauses)
+    report.score += sum(
+        1 - _likeness(a, b) for a, b in wrong
+    )  # of two wrong ones, the closer: "curtishoo", not "curtis"
+    report.score += 2 * (report.clearness < MUFFLED) + 2 * report.missed + sum(b - a < 45 for a, b in report.pauses)
     report.score += len(text) > 25 and not SLOWEST < report.speed < FASTEST  # titles are read slowly
     return report

@@ -27,6 +27,21 @@ def file_name(title: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", plain).strip("-")[:80] or "story"
 
 
+def name_for(folder: Path, story: Story) -> str:
+    """A name that no other story in the folder has. The same story told again replaces the old one."""
+    base = file_name(story.title)
+    names = [base] + ([f"{base}-by-{file_name(story.author)}"] if story.author else [])
+    names += [f"{base}-{number}" for number in range(2, 1000)]
+    for name in names:
+        about = folder / f"{name}.json"
+        if not about.exists():
+            return name
+        there = json.loads(about.read_text(encoding="utf-8"))
+        if (there["title"], there["author"]) == (story.title, story.author):
+            return name
+    raise RuntimeError(f'Too many stories are called "{story.title}"')
+
+
 def script(passages: list[Passage]) -> str:
     """The directions, to read."""
     return "\n".join(

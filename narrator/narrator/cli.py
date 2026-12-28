@@ -23,7 +23,9 @@ def _tell(source: Path, folder: Path, services: Services, title: str = "", autho
     story = read(text, title, author)
     if not story.title:  # the name of the file, then
         story = read(text, re.sub(r"[-_ ]+", " ", source.stem).strip().capitalize(), author)
-    name = library.file_name(story.title)
+    name = library.name_for(folder, story)
+    if story.left_out:
+        _LOGGER.info("Left out of the book: %s", " / ".join(text[:60] for text in story.left_out))
     _LOGGER.info('Telling "%s"', story.title)
     told = tell(story, services)
     path = library.add(folder, name, story, told)

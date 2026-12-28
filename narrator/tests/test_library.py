@@ -29,7 +29,7 @@ def integration():
 def put(folder, title, author="Ann & Bo", text="One day a dragon sat."):
     story = read(text, title, author)
     told = Told(tone(300), [Passage(story.sentences, "calm")], ["0:05 listen"])
-    return library.add(folder, library.file_name(title), story, told)
+    return library.add(folder, library.name_for(folder, story), story, told)
 
 
 def test_the_integration_can_play_the_feed(tmp_path):
@@ -52,6 +52,18 @@ def test_told_again_replaces_it(tmp_path):
     assert library.write_feed(tmp_path, "http://x", "S") == 1
     assert json.loads((tmp_path / "rain.json").read_text())["opening"] == "Another day."
     assert not [p for p in tmp_path.iterdir() if p.name.startswith(".")]
+
+
+def test_an_odd_character_does_not_break_the_feed(tmp_path):
+    put(tmp_path, "Ra\x02in", text="One\x02 day.")
+    library.write_feed(tmp_path, "http://x", "S")
+    assert len(integration().read("S", (tmp_path / "feed.xml").read_bytes())) == 1
+
+
+def test_stories_with_the_same_title(tmp_path):
+    names = [put(tmp_path, "The Fox", author=a).name for a in ("Aesop", "Bo", "Aesop", "")]
+    assert names == ["the-fox.mp3", "the-fox-by-bo.mp3", "the-fox.mp3", "the-fox-2.mp3"]
+    assert [put(tmp_path, t).name for t in ("雨", "雪")] == ["story.mp3", "story-by-ann-bo.mp3"]
 
 
 def test_a_removed_story_leaves_the_feed(tmp_path):

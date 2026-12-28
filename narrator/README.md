@@ -15,8 +15,8 @@ A story of eight minutes takes about twelve. So it is something for the night, n
 
 ## What goes in
 
-A plain text file with an empty line between the paragraphs and `* * *` between scenes, or a book as it comes from Project Gutenberg (the title
-page, pictures and license are left out). A plain text may begin with the lines `Title: ...` and `Author: ...`; else its file name is the title.
+A plain text file with an empty line between the paragraphs and `* * *` between scenes, or a book as it comes from Project Gutenberg (the title page, pictures
+and license are left out, and it says what). A plain text may begin with the lines `Title: ...` and `Author: ...`; else its file name is the title.
 
 ## What it does
 
@@ -29,6 +29,8 @@ page, pictures and license are left out). A plain text may begin with the lines 
 
 What is still doubtful after that is shown at the end, and is in the `.json` file next to the MP3. It cannot hear whether it was read *well*.
 `.script.txt` has the directions.
+
+The integration skips titles that do not look like a story, such as "The Surprise Interview", and takes "The Cat (Night)" for "The Cat".
 
 ## What it needs
 
