@@ -1,7 +1,7 @@
 # Words that belong to a topic, for "tell me a story about ...". Singular or plural does not matter.
 #
 # Leave out words that mostly mean something else in a description, such as rose, fly or seal, and those that are the
-# name of somebody in many stories: Cookie is a cat, but cookies are food. Try new ones on real feeds.
+# name of somebody in many stories: Cookie is a cat, but cookies are food, and Papa Bear is in every other story. Try new ones on real feeds.
 # Write yes, no, on and off in quotes.
 
 # Each word in a line finds the others.
@@ -69,7 +69,7 @@ related:
     [triceratops, tyrannosaurus, stegosaurus, brontosaurus, brachiosaurus, diplodocus, velociraptor, pterodactyl,
      pterodactylus, dimorphodon, fossil]
   animal:
-    [dog, cat, rabbit, mouse, bear, fox, wolf, horse, pony, cow, pig, sheep, goat, chicken, hen, bird, owl, duck,
+    [dog, cat, rabbit, mouse, fox, wolf, horse, pony, cow, pig, sheep, goat, chicken, hen, bird, owl, duck,
      frog, turtle, hedgehog, squirrel, raccoon, skunk, beaver, monkey, elephant, lion, tiger, zebra, giraffe, hippo,
      crocodile, kangaroo, penguin, hamster, donkey]
   horse: [pony, foal]
@@ -79,7 +79,7 @@ related:
   bird:
     [owl, crow, raven, sparrow, eagle, duck, goose, swan, penguin, parrot, parakeet, peacock, nightingale, rooster,
      hen]
-  bug: [beetle, bee, ant, caterpillar, butterfly, spider, worm, ladybug, cricket, grasshopper, dragonfly, firefly]
+  bug: [beetle, bee, ant, caterpillar, butterfly, spider, worm, ladybug, grasshopper, dragonfly, firefly]
   butterfly: [caterpillar]
   bee: [honeybee, bumblebee]
   snake: [serpent, python, cobra]
@@ -140,7 +140,7 @@ related:
   # Food
   food: [cake, cookies, pizza, chocolate, soup, bread, pie, pancake, dumpling, sandwich, noodle, banana]
   baking: [bake, baker, cake, cookies]
-  cooking: [cook, chef]
+  cooking: [chef]
   candy: [chocolate, lollipop]
   dessert: [cake, cookies, chocolate, pie]
 

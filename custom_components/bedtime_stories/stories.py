@@ -6,6 +6,7 @@ import random
 import re
 import xml.etree.ElementTree as ET
 from collections.abc import Iterable, Mapping, Sequence
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -34,7 +35,7 @@ DETOUR = re.compile(r"^https?://media\.blubrry\.com/[^/]+/(?=[\w-]+(?:\.[\w-]+)+
 FILE_NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+){2,}")
 SEASONS = [  # (months in which it is fine, words)
     ((10,), re.compile(r"\b(halloween|spooky|trick or treat|haunted)\b", re.I)),
-    ((12,), re.compile(r"\b(christmas|santa|hanukkah|kwanzaa|elf|elves|reindeer|nutcracker)\b", re.I)),
+    ((12,), re.compile(r"\b(christmas|xmas|santa|hanukkah|chanukah|kwanzaa|elf|elves|reindeer|nutcracker)\b", re.I)),
     ((3, 4), re.compile(r"\beaster\b", re.I)),
     ((11,), re.compile(r"\bthanksgiving\b", re.I)),
 ]
@@ -182,6 +183,7 @@ _BRACKETS = re.compile(r"[(\[][^)\]]*[)\]]?")
 _NOT_ABOUT = re.compile(
     r"\b(sponsor\w*|amazon|recorded live|newsletter|subscri\w+|sign up|patreon|premium|website|donat\w+|"
     r"(our|other|another) podcasts?|"
+    r"share (it|this) with all|"
     r"listen to|support(ed)? (us|by|our)|follow us|instagram|facebook|email|merch|ad[- ]free|copyright|coloring|"
     r"grown[- ]?ups|written by|narrated by|"
     r"music by|adapted by|produced by|edited by|dedicated to)\b",
@@ -252,27 +254,33 @@ def named(story: Story, topic: str) -> bool:
     return len(topic_words(topic)) > 1 and _plain(story["title"]) == _plain(topic)
 
 
-def matching(stories: Stories, topic: str, played: Sequence[str], rng: random.Random | None = None) -> list[Story]:
+def matching(
+    stories: Stories, topic: str, played: Sequence[str], rng: random.Random | None = None, month: int | None = None
+) -> list[Story]:
     """The stories about a topic, the best first: a named one, then new ones, then those with it in the title.
 
     Only those of the right length, unless there are none, so that the only story about whales is found. A story with
-    just this title is always there.
+    just this title is always there. Something scary is about Halloween
+    only in its season, unless they ask for Halloween.
     """
     if not (wanted := topic_words(topic)):
         return []
     rng = rng or random.Random()
     told = {story_id: index for index, story_id in enumerate(played)}
     near = [_RELATED.get(word, {word}) for word in wanted]
+    month = month or date.today().month
+    any_season = not in_season(topic, month)
     for fits in (True, False):
         found: dict[str, tuple[Any, Story]] = {}
         # Of a serial only the beginning. Later volumes and parts come by "next".
         for story in (s for show in stories.values() for s in show if s["part"] == 1 and s["volume"] == 1):
             title = _plain(story["title"])
+            now = any_season or in_season(story["title"], month)
             for rank, there in (
                 (0, wanted <= story["title_words"]),
-                (1, all(any(w in story["title_words"] for w in some) for some in near)),
+                (1, now and all(any(w in story["title_words"] for w in some) for some in near)),
                 (2, wanted <= story["all_words"]),
-                (3, all(any(w in story["all_words"] for w in some) for some in near)),
+                (3, now and all(any(w in story["all_words"] for w in some) for some in near)),
             ):
                 if there and (story["fits"] == fits or title == _plain(topic)):
                     order = (title != _plain(topic), told.get(story["id"], -1), rank, rng.random())
@@ -290,7 +298,7 @@ def choose(
     """A story that was not told lately: the best about the topic, or any. Then every show gets the same chance."""
     rng = rng or random.Random()
     if topic_words(topic):
-        return next(iter(matching(stories, topic, played, rng)), None)
+        return next(iter(matching(stories, topic, played, rng, month)), None)
     # Of a serial only the beginning. Later volumes and parts come by "next".
     everything = [s for show in stories.values() for s in show if s["part"] == 1 and s["volume"] == 1]
     fits = [s for s in everything if s["fits"] and in_season(s["title"], month)]

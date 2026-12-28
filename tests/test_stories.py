@@ -269,6 +269,26 @@ def test_not_related(topic, title):
     assert s.matching(ready, topic, []) == []
 
 
+def test_related_only_in_its_season():
+    xml = feed(item("The Halloween Party"), item("The Santa Puppy"))
+    ready = s.prepare({"A": s.read("A", xml)}, {"A": (4, 26)})
+
+    def titles(topic, month):
+        return {x["title"] for x in s.matching(ready, topic, [], month=month)}
+
+    assert titles("something scary", 4) == set()
+    assert titles("something scary", 10) == {"The Halloween Party"}
+    # Asked for by name it is there all year.
+    assert titles("halloween", 4) == {"The Halloween Party"}
+    assert titles("christmas", 6) == titles("xmas", 6) == {"The Santa Puppy"}
+
+
+def test_whom_to_share_it_with_is_not_what_it_is_about():
+    xml = feed(item("The Iron", about="A shirt is creased. Please share it with all worms who despise ironing."))
+    ready = s.prepare({"A": s.read("A", xml)}, {"A": (4, 26)})
+    assert s.matching(ready, "worms", []) == []
+
+
 def test_topics_yaml():
     """A mistake in it would only lose words, without any error."""
     text = Path(s.__file__).with_name("topics.yaml").read_text(encoding="utf-8")
