@@ -197,3 +197,10 @@ def test_a_topic_is_in_the_story_and_not_in_the_credits():
     assert s.matching(ready, "", []) == []
     # What was told comes last, however well it fits.
     assert s.matching(ready, "space", ["A/spacemice/1/1"])[-1]["title"] == "Space Mice"
+    assert next(x["title"] for x in s.matching(ready, "cry baby moon", ["A/crybabymoon/1/1"])) == "Cry Baby Moon"
+
+
+def test_an_actor_who_stars_is_no_star():
+    xml = feed(item("Something Fishy", about="Jon Doe stars in this tale."), item("The Sky", about="Two stars talk."))
+    ready = s.prepare({"A": s.read("A", xml)}, {"A": (4, 26)})
+    assert [x["title"] for x in s.matching(ready, "stars", [])] == ["The Sky"]

@@ -8,7 +8,7 @@ import time
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from .stories import Stories, Story, choose, following, matching, spoken, topic_words
+from .stories import Stories, Story, choose, following, matching, named, spoken, topic_words
 
 NOBODY = "nobody"  # a voice that was not recognized
 REMEMBER = 3000  # stories that are not repeated: more than there are
@@ -123,10 +123,7 @@ class Book:
         if not wanted or (story and wanted <= story["title_words"]):  # goes on with that one
             return []
         found = matching(self.stories, topic, self.played)
-        # "The story about Snow White" is that one.
-        if len(found) < 2 or any(topic_words(story["title"]) == wanted for story in found):
-            return []
-        return found
+        return found if len(found) > 1 and not named(found[0], topic) else []
 
     def pick_story(self, story: Story, who: str, where: str) -> Pick:
         """The one that was chosen, from the beginning. It counts only after begin()."""

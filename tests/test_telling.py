@@ -885,3 +885,26 @@ async def test_an_automation_gets_no_question(hass, horses, house):
 async def test_a_satellite_that_cannot_ask_which(hass, horses, house):
     hass.states.async_set(SATELLITE, "idle", {"supported_features": 1})
     assert await house.say("tell me a story about horses") == "Playing The Stone Horse, from B."
+
+
+async def test_a_named_story_also_when_it_was_told(hass, horses, feeds, house):
+    house.entry.runtime_data.book.played.append("B/ahorseforhire/1/1")
+    assert await house.say("tell me a story about a horse for hire") == "Playing A Horse for Hire, from B."
+
+
+async def test_refusing_them_all_starts_nothing(hass, horses, house):
+    house.answers.extend(["I don't like any of them", None])
+    await house.say("tell me a story about horses")
+    assert house.said[1].startswith("Then maybe one of these. One: The Farm.") and not house.speaker.played
+
+
+async def test_the_feeds_are_read_once(hass, house, feeds):
+    teller, reads = house.entry.runtime_data, []
+    teller.book.stories = {}
+
+    async def refresh():
+        reads.append(1)
+
+    with patch.object(teller, "async_refresh", refresh):
+        assert "can't get to the stories" in await house.say("tell me a story about horses")
+    assert len(reads) == 1

@@ -183,9 +183,9 @@ _ALSO = {
 # In brackets are mostly the films an actor was in: "Office Space" is not about space.
 _BRACKETS = re.compile(r"[(\[][^)\]]*[)\]]?")
 _NOT_ABOUT = re.compile(
-    r"\b(sponsor\w*|newsletter|subscri\w+|sign up|patreon|premium|podcasts?|episodes?|website|donat\w+|"
-    r"support(ed)? (us|by|our)|follow us|instagram|facebook|email|merch|ad[- ]free|copyright|coloring|grown[- ]?ups|"
-    r"written by|narrated by|"
+    r"\b(sponsor\w*|newsletter|subscri\w+|sign up|patreon|premium|website|donat\w+|(our|other|another) podcasts?|"
+    r"listen to|support(ed)? (us|by|our)|follow us|instagram|facebook|email|merch|ad[- ]free|copyright|coloring|"
+    r"grown[- ]?ups|written by|narrated by|"
     r"music by|adapted by|produced by|edited by|dedicated to)\b",
     re.I,
 )
@@ -193,7 +193,9 @@ _NOT_ABOUT = re.compile(
 
 def _about(text: str) -> str:
     """What the description says about the story itself."""
-    sentences = re.split(r"(?<=[.!?])\s+", _BRACKETS.sub(" ", text))
+    # "Jon Doe stars in this tale" is not about stars.
+    text = re.sub(r"\b(co-)?(stars? (in|as)|starring|starred)\b", " ", _BRACKETS.sub(" ", text), flags=re.I)
+    sentences = re.split(r"(?<=[.!?])\s+", text)
     return " ".join(sentence for sentence in sentences if not _NOT_ABOUT.search(sentence))
 
 
@@ -237,8 +239,17 @@ def in_season(title: str, month: int) -> bool:
     return all(month in months or not pattern.search(title) for months, pattern in SEASONS)
 
 
+def named(story: Story, topic: str) -> bool:
+    """The topic is the whole title. One word is not enough: "turtles" can be more than "The Turtle Story"."""
+    title, said = (
+        re.sub(r"^(the|a|an) ", "", " ".join(re.findall(r"[a-z0-9]+", text.lower())))
+        for text in (story["title"], topic)
+    )
+    return title == said and len(topic_words(topic)) > 1
+
+
 def matching(stories: Stories, topic: str, played: Sequence[str], rng: random.Random | None = None) -> list[Story]:
-    """The stories about a topic, the best first: it is in the title, then new ones, then in any order.
+    """The stories about a topic, the best first: a named one, then new ones, then those with it in the title.
 
     Only those of the right length, unless there are none, so that the only story about whales is found.
     """
@@ -258,7 +269,7 @@ def matching(stories: Stories, topic: str, played: Sequence[str], rng: random.Ra
                 (3, all(any(w in story["all_words"] for w in some) for some in near)),
             ):
                 if there and story["fits"] == fits:
-                    order = (told.get(story["id"], -1), rank, rng.random())
+                    order = (not named(story, topic), told.get(story["id"], -1), rank, rng.random())
                     title = story["title"].lower()
                     if title not in found or order < found[title][0]:
                         found[title] = order, story

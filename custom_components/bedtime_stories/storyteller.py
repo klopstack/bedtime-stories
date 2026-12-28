@@ -307,12 +307,12 @@ class Storyteller:
         if how is None and not topic and can_ask and (offer := self.book.offer(who, satellite)):
             self._background(self._async_ask(satellite, who, offer, context))
             return asking
-        if how in (None, "new") and topic and can_ask and not speak:
-            if not any(self.book.stories.values()):
-                await self.async_refresh()
-            if choices := self.book.choices(who, satellite, topic):
-                self._background(self._async_choose(satellite, who, topic, choices, context))
-                return asking
+        if not any(self.book.stories.values()):
+            await self.async_refresh()
+        may_choose = how in (None, "new") and can_ask and not speak
+        if may_choose and (choices := self.book.choices(who, satellite, topic)):
+            self._background(self._async_choose(satellite, who, topic, choices, context))
+            return asking
         message, pick = await self._async_pick(satellite, player, who, how or "new", topic)
         if speak or pick:
             self._background(self._async_say_and_play(satellite, message if speak else "", player, pick, context))
@@ -321,8 +321,6 @@ class Storyteller:
     async def _async_pick(
         self, satellite: str, player: str, who: str, how: How, topic: str = ""
     ) -> tuple[str, Pick | None]:
-        if not any(self.book.stories.values()):
-            await self.async_refresh()
         try:
             pick = self.book.pick(who, satellite, how, topic)
         except NoStory as err:

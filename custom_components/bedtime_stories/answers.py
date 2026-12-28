@@ -71,24 +71,54 @@ _AROUND = (
 )
 
 
+def _by_title(s: str, titles: Sequence[str]) -> tuple[int | None, str]:
+    """The title that was said as a whole, and what was said besides."""
+    names = [re.sub(r"^ (the|a|an) ", " ", _plain(title)) for title in titles]
+    said = sorted((len(name), index) for index, name in enumerate(names) if name.strip() and name in s)
+    if not said:
+        return None, s
+    index = said[-1][1]  # the longest: "Why Is Snow White?" and not "Snow White"
+    return index, s.replace(names[index], " ")
+
+
 def understand_choice(said: str, titles: Sequence[str]) -> int | Literal["other", "none", "unclear"]:
     """Which of the titles, by number or by its words, counted from 0. "other" is none of them, but another one."""
     s = _plain(said)
+    whole, s = _by_title(s, titles)
 
     def has(pattern: str) -> bool:
         return re.search(f" {pattern} ", s) is not None
 
     numbers = [*_NUMBERS[: len(titles) - 1], rf"({_NUMBERS[len(titles) - 1][1:-1]}|last)"]
-    # Nothing but the number: "the second one, please", "to".
-    for index, number in enumerate(numbers):
-        if re.fullmatch(rf" ({_AROUND} )*?{number}( (one|story|please))* ", s) and not (
-            index == 0 and has(r"(1st|2|2nd|two|second|3|3rd|three|third|last)")
-        ):
-            return index
-    if len(titles) == 1 and has(r"(yes|yeah|yep|sure|okay|ok|please|that one)") and not has(_NOT):
+    if whole is None:
+        # Nothing but the number: "the second one, please", "to".
+        for index, number in enumerate(numbers):
+            if re.fullmatch(rf" ({_AROUND} )*?{number}( (one|story|please))* ", s):
+                return index
+        if len(titles) == 1 and has(r"(yes|yeah|yep|yup|sure|okay|ok|please|that one|play it|i do)") and not has(_NOT):
+            return 0
+    if has(r"(you (choose|pick|decide)|surprise|whichever|whatever|(don t|dont) (care|know)|doesn t matter|not sure)"):
         return 0
-    refused = has(rf"({_NOT}|didn t|none|neither|no)")
-    if not refused or has(r"(not sure|don t know|dont know)"):
+    refused = has(rf"({_NOT}|didn t|none|neither|never)")
+    all_of_them = r"(all|any|one|none|neither|either)? ?(of )?(them|these|those|that)"
+    if (
+        has(r"(something|anything|what|who|someone) else")
+        or (refused and has(all_of_them))
+        or has(rf"(heard|know|knew|had|did) (all |both )?(of )?{all_of_them}( (already|before))?")
+        or (whole is None and has(r"(other|others|another|different|more|new)") and not has(r"no more"))
+    ):
+        return "other"
+    # "Wait a second", "What was the first one?", "We heard the first one", "Anything but the rocket": no choice yet.
+    if has(
+        r"(wait|hang on|hold on|moment|minute|(a|one|just) (second|sec)|repeat|again|what|which|who|already|heard|"
+        r"but|except|without|hate|boring)"
+    ):
+        return "unclear"
+    if not refused:
+        if whole is not None:
+            return whole
+        if has(r"(any|anyone|anything|all)"):
+            return 0
         # The words that only one title has.
         per_title = [topic_words(title) for title in titles]
         heard = topic_words(said)
@@ -96,24 +126,15 @@ def understand_choice(said: str, titles: Sequence[str]) -> int | Literal["other"
         if max(scores) and scores.count(max(scores)) == 1:
             return scores.index(max(scores))
         named = [
-            i
-            for i, number in enumerate([r"(1|number one|first)", r"(2|two|second)", r"(3|three|third|last)"])
+            index
+            for index, number in enumerate([r"(1|number one|first)", r"(2|two|second)", r"(3|three|third|last)"])
             if has(number)
         ]
         if has(r"(one|two|three|first|second|third) (or|and) (the )?(one|two|three|second|third|last)"):
             return "unclear"
         if len(named) == 1 and named[0] < len(titles):
             return named[0]
-    if has(
-        r"(you (choose|pick|decide)|surprise( me| us)?|any( one| of them)?|whichever|whatever|don t care|dont care|"
-        r"doesn t matter|don t know|dont know|not sure|all of them)"
-    ):
-        return 0
-    if has(r"(none of (them|these|those)|other|others|another|else|different|more|new|neither)") and not has(
-        r"(no more|nothing else)"
-    ):
-        return "other"
-    if has(
+    if whole is None and has(
         r"(no|nope|nah|none|nothing|never ?mind|stop|cancel|enough|go away|done|good ?night|"
         r"not (tonight|now|today)|no more|don t want|dont want)"
     ):
