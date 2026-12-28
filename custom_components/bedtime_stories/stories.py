@@ -8,6 +8,8 @@ import xml.etree.ElementTree as ET
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
+from .topics import ALSO, SAME
+
 PARSER = 4  # of the saved list: raise it when read() gives something else for the same feed
 
 type Story = dict[str, Any]
@@ -150,7 +152,7 @@ def words(text: str) -> set[str]:
 # Words of the request that say nothing about the topic.
 _FILLER = words(
     "a an the some any and or of with about my our your please story stories bedtime good nice new another one more "
-    "for me us to in on is outer"
+    "for me us to in on is outer something"
 )
 
 
@@ -159,27 +161,19 @@ def topic_words(topic: str) -> set[str]:
     return words(topic) - _FILLER
 
 
-# What else is about it. Somebody who wants a rocket does not want any moon, so mostly only this way round.
-_ALSO = {
-    next(iter(words(topic))): words(also)
-    for topic, also in {
-        "space": "spaceship rocket planet moon astronaut alien galaxy mars jupiter saturn universe",
-        "dinosaur": "triceratops tyrannosaurus stegosaurus brontosaurus pterodactyl",
-        "train": "railway locomotive",
-        "horse": "pony foal",
-        "pony": "horse",
-        "dog": "puppy",
-        "puppy": "dog",
-        "cat": "kitten",
-        "kitten": "cat",
-        "bunny": "rabbit",
-        "rabbit": "bunny",
-        "sea": "ocean",
-        "ocean": "sea",
-        "boat": "ship",
-        "ship": "boat",
-    }.items()
-}
+def _related() -> dict[str, set[str]]:
+    """The words of topics.py by word, "ponies" as "pony"."""
+    same = {word: words(group) for group in SAME for word in words(group)}
+    also = {next(iter(words(topic))): words(more) for topic, more in ALSO.items()}
+    out = {}
+    for topic in {*same, *also}:
+        topics = same.get(topic, {topic})
+        more = set[str]().union(*(also.get(word, ()) for word in topics))
+        out[topic] = topics.union(more, *(same.get(word, ()) for word in more))
+    return out
+
+
+_RELATED = _related()
 # In brackets are mostly the films an actor was in: "Office Space" is not about space.
 _BRACKETS = re.compile(r"[(\[][^)\]]*[)\]]?")
 _NOT_ABOUT = re.compile(
@@ -265,7 +259,7 @@ def matching(stories: Stories, topic: str, played: Sequence[str], rng: random.Ra
         return []
     rng = rng or random.Random()
     told = {story_id: index for index, story_id in enumerate(played)}
-    near = [{word} | _ALSO.get(word, set()) for word in wanted]
+    near = [_RELATED.get(word, {word}) for word in wanted]
     for fits in (True, False):
         found: dict[str, tuple[Any, Story]] = {}
         # Of a serial only the beginning. Later volumes and parts come by "next".

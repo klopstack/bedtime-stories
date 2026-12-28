@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from custom_components.bedtime_stories import stories as s
+from custom_components.bedtime_stories.topics import ALSO, SAME
 
 
 def item(title, length="15:00", extra="", url="https://x/a.mp3", about="A tale."):
@@ -226,3 +227,51 @@ def test_the_feed_of_story_narrator():
     assert found["url"] == "http://nas.local/stories/the-story-of-miss-moppet.mp3"
     assert found["seconds"] == 126
     assert "Beatrix Potter" in found["about"]
+
+
+@pytest.mark.parametrize(
+    ("topic", "title"),
+    [
+        ("wolves", "The Wolf"),
+        ("a wolf", "Three Wolves"),
+        ("mice", "The Mouse"),
+        ("soccer", "The Football"),
+        ("a spaceship", "The Rocket"),
+        ("space", "The Spaceship"),
+        ("farm animals", "The Cow"),
+        ("birds", "The Owl"),
+        ("cookies", "Two Cookies"),
+        ("baking", "Two Cookies"),
+        ("something scary", "The Zombies"),
+        ("winter", "A Snowman"),
+        ("grandma", "The Grandmother"),
+    ],
+)
+def test_related_topics(topic, title):
+    ready = s.prepare({"A": s.read("A", feed(item(title), item("Something Else")))}, {"A": (4, 26)})
+    assert [x["title"] for x in s.matching(ready, topic, [])] == [title]
+
+
+@pytest.mark.parametrize(
+    ("topic", "title"),
+    [
+        ("a rocket", "The Moon"),  # only the other way round
+        ("an owl", "The Bird"),
+        ("a cow", "The Farm"),
+        ("autumn", "Ann Falls Off Her Bike"),
+        ("fire", "The Truck"),
+        ("baking", "Cookie Is At The Vet"),
+        ("rain", "Puddles the Skunk"),
+    ],
+)
+def test_not_related(topic, title):
+    ready = s.prepare({"A": s.read("A", feed(item(title)))}, {"A": (4, 26)})
+    assert s.matching(ready, topic, []) == []
+
+
+def test_each_topic_is_written_once():
+    same = [word for group in SAME for word in s.words(group)]
+    assert len(same) == len(set(same))
+    topics = [next(iter(s.words(topic))) for topic in ALSO]
+    assert len(topics) == len(set(topics))
+    assert all(len(s.words(topic)) == 1 for topic in ALSO)
