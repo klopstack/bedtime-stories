@@ -150,13 +150,60 @@ def words(text: str) -> set[str]:
 # Words of the request that say nothing about the topic.
 _FILLER = words(
     "a an the some any and or of with about my our your please story stories bedtime good nice new another one more "
-    "for me us to in on is"
+    "for me us to in on is outer"
 )
 
 
 def topic_words(topic: str) -> set[str]:
     """The words of a request that a story has to have."""
     return words(topic) - _FILLER
+
+
+# What else is about it. Somebody who wants a rocket does not want any moon, so mostly only this way round.
+_ALSO = {
+    next(iter(words(topic))): words(also)
+    for topic, also in {
+        "space": "spaceship rocket planet moon astronaut alien galaxy mars jupiter saturn universe",
+        "dinosaur": "triceratops tyrannosaurus stegosaurus brontosaurus pterodactyl",
+        "train": "railway locomotive",
+        "horse": "pony foal",
+        "pony": "horse",
+        "dog": "puppy",
+        "puppy": "dog",
+        "cat": "kitten",
+        "kitten": "cat",
+        "bunny": "rabbit",
+        "rabbit": "bunny",
+        "sea": "ocean",
+        "ocean": "sea",
+        "boat": "ship",
+        "ship": "boat",
+    }.items()
+}
+# In brackets are mostly the films an actor was in: "Office Space" is not about space.
+_BRACKETS = re.compile(r"[(\[][^)\]]*[)\]]?")
+_NOT_ABOUT = re.compile(
+    r"\b(sponsor\w*|amazon|recorded live|newsletter|subscri\w+|sign up|patreon|premium|website|donat\w+|"
+    r"(our|other|another) podcasts?|"
+    r"listen to|support(ed)? (us|by|our)|follow us|instagram|facebook|email|merch|ad[- ]free|copyright|coloring|"
+    r"grown[- ]?ups|written by|narrated by|"
+    r"music by|adapted by|produced by|edited by|dedicated to)\b",
+    re.I,
+)
+
+
+def _about(text: str) -> str:
+    """What the description says about the story itself."""
+    # "Jon Doe stars in this tale" is not about stars.
+    text = re.sub(
+        r"\b((co|all|guest)[- ]?stars?|(broadway|film|movie|tv|television|stage|screen) stars?|star[- ]studded|"
+        r"stars? (in|as|alongside|opposite)|starring|starred)\b",
+        " ",
+        _BRACKETS.sub(" ", text),
+        flags=re.I,
+    )
+    sentences = re.split(r"(?<=[.!?])\s+", text)
+    return " ".join(sentence for sentence in sentences if not _NOT_ABOUT.search(sentence))
 
 
 def prepare(found: Mapping[str, Iterable[Story]], limits: Mapping[str, tuple[float, float]]) -> Stories:
@@ -167,7 +214,7 @@ def prepare(found: Mapping[str, Iterable[Story]], limits: Mapping[str, tuple[flo
                 **story,
                 "fits": shortest * 60 <= story["seconds"] <= longest * 60,
                 "title_words": words(story["title"]),
-                "all_words": words(story["title"] + " " + story["about"]),
+                "all_words": words(story["title"] + " " + _about(story["about"])),
             }
             for story in found.get(show, ())
         ]
@@ -199,25 +246,57 @@ def in_season(title: str, month: int) -> bool:
     return all(month in months or not pattern.search(title) for months, pattern in SEASONS)
 
 
+def _plain(title: str) -> str:
+    return re.sub(r"^(the|a|an) ", "", " ".join(re.findall(r"[a-z0-9]+", re.sub("['’]", "", title.lower()))))
+
+
+def named(story: Story, topic: str) -> bool:
+    """The topic is the whole title. One word is not enough: "turtles" can be more than "The Turtle Story"."""
+    return len(topic_words(topic)) > 1 and _plain(story["title"]) == _plain(topic)
+
+
+def matching(stories: Stories, topic: str, played: Sequence[str], rng: random.Random | None = None) -> list[Story]:
+    """The stories about a topic, the best first: a named one, then new ones, then those with it in the title.
+
+    Only those of the right length, unless there are none, so that the only story about whales is found. A story with
+    just this title is always there.
+    """
+    if not (wanted := topic_words(topic)):
+        return []
+    rng = rng or random.Random()
+    told = {story_id: index for index, story_id in enumerate(played)}
+    near = [{word} | _ALSO.get(word, set()) for word in wanted]
+    for fits in (True, False):
+        found: dict[str, tuple[Any, Story]] = {}
+        # Of a serial only the beginning. Later volumes and parts come by "next".
+        for story in (s for show in stories.values() for s in show if s["part"] == 1 and s["volume"] == 1):
+            title = _plain(story["title"])
+            for rank, there in (
+                (0, wanted <= story["title_words"]),
+                (1, all(any(w in story["title_words"] for w in some) for some in near)),
+                (2, wanted <= story["all_words"]),
+                (3, all(any(w in story["all_words"] for w in some) for some in near)),
+            ):
+                if there and (story["fits"] == fits or title == _plain(topic)):
+                    order = (title != _plain(topic), told.get(story["id"], -1), rank, rng.random())
+                    if title not in found or order < found[title][0]:
+                        found[title] = order, story
+                    break
+        if found:
+            return [story for _, story in sorted(found.values(), key=lambda f: f[0])]
+    return []
+
+
 def choose(
     stories: Stories, topic: str, played: Sequence[str], month: int, rng: random.Random | None = None
 ) -> Story | None:
-    """A story that was not told lately. Every show gets the same chance.
-
-    About a topic: the right length first, else any length, so that the only story about whales is found.
-    """
+    """A story that was not told lately: the best about the topic, or any. Then every show gets the same chance."""
     rng = rng or random.Random()
+    if topic_words(topic):
+        return next(iter(matching(stories, topic, played, rng)), None)
     # Of a serial only the beginning. Later volumes and parts come by "next".
     everything = [s for show in stories.values() for s in show if s["part"] == 1 and s["volume"] == 1]
-    fitting = [s for s in everything if s["fits"]]
-    fits: list[Story] = []
-    if wanted := topic_words(topic):
-        for some in (fitting, everything):
-            fits = (
-                fits or [s for s in some if wanted <= s["title_words"]] or [s for s in some if wanted <= s["all_words"]]
-            )
-    else:
-        fits = [s for s in fitting if in_season(s["title"], month)]
+    fits = [s for s in everything if s["fits"] and in_season(s["title"], month)]
     if not fits:
         return None
     told = {story_id: index for index, story_id in enumerate(played)}

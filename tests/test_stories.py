@@ -182,6 +182,43 @@ def test_order_of_parts(titles, want):
     assert told == want
 
 
+def test_a_topic_is_in_the_story_and_not_in_the_credits():
+    xml = feed(
+        item("True Colors", about="With Ann Bo (Office Space, Blindspot). The hyena gets a coat."),
+        item("The Cake", about="A mouse bakes. This story is sponsored by Rocket Shoes."),
+        item("Cry Baby Moon", about="It rains."),
+        item("The Launch", about="An astronaut goes up."),
+        item("Space Mice", about="They squeak."),
+    )
+    ready = s.prepare({"A": s.read("A", xml)}, {"A": (4, 26)})
+    assert next(x["title"] for x in s.matching(ready, "outer space", [])) == "Space Mice"
+    assert {x["title"] for x in s.matching(ready, "space", [])} == {"Space Mice", "Cry Baby Moon", "The Launch"}
+    # Somebody who wants the moon does not want any rocket.
+    assert [x["title"] for x in s.matching(ready, "the moon", [])] == ["Cry Baby Moon"]
+    assert s.matching(ready, "", []) == []
+    # What was told comes last, however well it fits.
+    assert s.matching(ready, "space", ["A/spacemice/1/1"])[-1]["title"] == "Space Mice"
+    assert next(x["title"] for x in s.matching(ready, "cry baby moon", ["A/crybabymoon/1/1"])) == "Cry Baby Moon"
+
+
+def test_an_actor_who_stars_is_no_star():
+    xml = feed(
+        item("Something Fishy", about="Jon Doe stars in this tale, with an all-star cast."),
+        item("The Sky", about="Two stars talk."),
+    )
+    ready = s.prepare({"A": s.read("A", xml)}, {"A": (4, 26)})
+    assert [x["title"] for x in s.matching(ready, "stars", [])] == ["The Sky"]
+
+
+def test_a_named_story_of_another_length():
+    xml = feed(item("Cat City", length="50:00"), item("The Cat of the City", length="10:00"))
+    ready = s.prepare({"A": s.read("A", xml)}, {"A": (4, 26)})
+    assert [x["title"] for x in s.matching(ready, "cat city", [])] == ["Cat City", "The Cat of the City"]
+    assert [x["title"] for x in s.matching(ready, "cats", [])] == ["The Cat of the City"]
+    # Also when it was told.
+    assert s.matching(ready, "cat city", ["A/catcity/1/1"])[0]["title"] == "Cat City"
+
+
 def test_the_feed_of_story_narrator():
     """Made by https://github.com/klopstack/story-narrator."""
     (found,) = s.read("Our Own Stories", (Path(__file__).parent / "feeds/story-narrator.xml").read_bytes())

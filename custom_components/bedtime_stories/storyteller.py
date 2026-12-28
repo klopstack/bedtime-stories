@@ -43,7 +43,7 @@ from homeassistant.helpers.event import async_call_later, async_track_state_chan
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .answers import understand
+from .answers import understand, understand_choice
 from .book import Book, How, NoStory, Offer, Pick, rename
 from .const import (
     CONF_FEED,
@@ -67,6 +67,8 @@ REFRESH = timedelta(days=1)
 START_TIMEOUT = 30  # seconds until a story has to play
 SILENCE_TRIES = 20  # one second apart
 ASIDE = 60  # seconds that something else plays until autoplay is there for it
+CHOICES = 3  # stories in one question: more are hard to remember
+QUESTIONS = 4  # at most, until one is chosen
 RETRY = 60  # seconds until a switch that is not available is tried again
 ONE_MOMENT = "One moment."
 
@@ -292,7 +294,8 @@ class Storyteller:
     ) -> str:
         """Find a story and start it as soon as the speaker is quiet. Returns what to say now.
 
-        Without `how` it asks first when there is a story that can go on. It then says `asking`. With `speak` it says
+        Without `how` it asks first when there is a story that can go on, and with a topic it asks which of some
+        stories. It then says `asking`. With `speak` it says
         everything itself: for an automation, because then nobody talked to the speaker.
         """
         player = async_player(self.hass, satellite) if satellite else None
@@ -304,6 +307,12 @@ class Storyteller:
         if how is None and not topic and can_ask and (offer := self.book.offer(who, satellite)):
             self._background(self._async_ask(satellite, who, offer, context))
             return asking
+        if not any(self.book.stories.values()):
+            await self.async_refresh()
+        may_choose = how in (None, "new") and can_ask and not speak
+        if may_choose and (choices := self.book.choices(who, satellite, topic)):
+            self._background(self._async_choose(satellite, who, topic, choices, context))
+            return asking
         message, pick = await self._async_pick(satellite, player, who, how or "new", topic)
         if speak or pick:
             self._background(self._async_say_and_play(satellite, message if speak else "", player, pick, context))
@@ -312,8 +321,6 @@ class Storyteller:
     async def _async_pick(
         self, satellite: str, player: str, who: str, how: How, topic: str = ""
     ) -> tuple[str, Pick | None]:
-        if not any(self.book.stories.values()):
-            await self.async_refresh()
         try:
             pick = self.book.pick(who, satellite, how, topic)
         except NoStory as err:
@@ -324,36 +331,24 @@ class Storyteller:
             if err.why == "continue":
                 return "There is no story to go on with. Say, tell me a story.", None
             return "Sorry, I can't get to the stories right now.", None
+        return self._message(player, pick), pick
+
+    def _message(self, player: str, pick: Pick) -> str:
         # Some players only know once they play whether they can go to a place. Nothing is promised then.
         there = pick.start and self._can(self.hass.states.get(player), MediaPlayerEntityFeature.SEEK)
         source = "where you left off" if there else pick.show
         length = f" It takes {pick.minutes} minutes." if pick.minutes else ""
-        return f"Playing {pick.title}, from {source}.{length}", pick
+        return f"Playing {pick.title}, from {source}.{length}"
 
     async def _async_ask(self, satellite: str, who: str, offer: Offer, context: Context | None) -> None:
         """A new story, or on with the last one?"""
         # Let the conversation that started this finish first.
         await self._async_quiet(satellite, 10)
         rest = "keep going with" if offer.unfinished else "hear the next part of"
-        try:
-            async with asyncio.timeout(90):
-                answer = await self.hass.services.async_call(
-                    SATELLITE_DOMAIN,
-                    "ask_question",
-                    {
-                        ATTR_ENTITY_ID: satellite,
-                        "question": f"Do you want a new story, or do you want to {rest} {offer.title}?",
-                        "preannounce": False,
-                    },
-                    blocking=True,
-                    context=context,
-                    return_response=True,
-                )
-        except Exception as err:  # nobody answered is an error too, and there is nothing more to say
-            _LOGGER.debug("No answer on %s: %s", satellite, err)
-            return
-        said = str((answer or {}).get("sentence") or "")
-        if not said.strip():
+        said = await self._async_question(
+            satellite, f"Do you want a new story, or do you want to {rest} {offer.title}?", context
+        )
+        if not said:
             return
         choice = understand(said, offer.title, offer.unfinished)
         player = async_player(self.hass, satellite)
@@ -369,6 +364,63 @@ class Storyteller:
         else:
             message, pick = await self._async_pick(satellite, player, who, choice)
         await self._async_say_and_play(satellite, message, player, pick, context)
+
+    async def _async_question(self, satellite: str, question: str, context: Context | None) -> str:
+        """What somebody answers, "" when nobody does."""
+        try:
+            async with asyncio.timeout(90):
+                answer = await self.hass.services.async_call(
+                    SATELLITE_DOMAIN,
+                    "ask_question",
+                    {ATTR_ENTITY_ID: satellite, "question": question, "preannounce": False},
+                    blocking=True,
+                    context=context,
+                    return_response=True,
+                )
+        except Exception as err:  # nobody answered is an error too, and there is nothing more to say
+            _LOGGER.debug("No answer on %s: %s", satellite, err)
+            return ""
+        return str((answer or {}).get("sentence") or "").strip()
+
+    async def _async_choose(
+        self, satellite: str, who: str, topic: str, choices: list[Story], context: Context | None
+    ) -> None:
+        """Which of these stories?"""
+        await self._async_quiet(satellite, 10)
+        now, later = choices[:CHOICES], choices[CHOICES:]
+        numbers = ("One", "Two", "Three")
+        intro = f"I have stories about {topic}."
+        message, pick = "", None
+        for _ in range(QUESTIONS):
+            names = [f"{number}: {story['title']}" for number, story in zip(numbers, now, strict=False)]
+            listed = f"{'. '.join(names[:-1])}. Or {names[-1][0].lower()}{names[-1][1:]}" if names[1:] else names[0]
+            said = await self._async_question(
+                satellite, f"{intro} {listed}. {'Which one?' if names[1:] else 'Do you want that one?'}", context
+            )
+            if not said:
+                return
+            choice = understand_choice(said, [story["title"] for story in now])
+            _LOGGER.debug("Understood the answer as: %s", choice)
+            if isinstance(choice, int):
+                if player := async_player(self.hass, satellite):
+                    pick = self.book.pick_story(now[choice], who, satellite)
+                    message = self._message(player, pick)
+                else:
+                    message = "I don't know which speaker to use."
+                break
+            if choice == "none":
+                message = "Okay."
+                break
+            if choice == "other":
+                if not later:
+                    message = f"That was all I have about {topic}. Say, tell me a story, for a different one."
+                    break
+                now, later = later[:CHOICES], later[CHOICES:]
+                intro = "Then maybe one of these."
+            else:
+                intro = "Sorry, I did not understand. Say the number."
+            message = "Ask me again when you know which story you want."
+        await self._async_say_and_play(satellite, message, async_player(self.hass, satellite), pick, context)
 
     async def _async_say_and_play(
         self, satellite: str, message: str, player: str | None, pick: Pick | None, context: Context | None

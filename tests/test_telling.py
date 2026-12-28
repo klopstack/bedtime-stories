@@ -1,6 +1,7 @@
 """Whole conversations, and what happens on the speaker."""
 
 import asyncio
+from unittest.mock import patch
 
 import pytest
 from homeassistant.components.llm import async_get_tools
@@ -902,3 +903,106 @@ async def test_no_feeds_at_first(hass, house, feeds):
     assert await house.say("tell me a story") == "Sorry, I can't get to the stories right now."
     feeds.update(kept)
     assert await house.say("tell me a story") == "Playing The Barn, part 1, from A."
+
+
+@pytest.fixture
+def horses(feeds):
+    """Four stories about horses, and one that only looks like it."""
+    feeds["https://b"] = feed(
+        item("The Stone Horse", url="https://pod/stone.mp3"),
+        item("A Horse for Hire", url="https://pod/hire.mp3"),
+        item("Tinkle the Pony", url="https://pod/tinkle.mp3"),
+        item("The Farm", url="https://pod/farm.mp3", about="A horse makes friends."),
+        item("The Hat", url="https://pod/hat.mp3", about="With Ann Bo (The Horse, Office Space) as the hat."),
+    )
+    with patch("custom_components.bedtime_stories.stories.random.Random.random", lambda _self: 0.0, create=True):
+        yield
+
+
+WHICH = "One: The Stone Horse. Two: A Horse for Hire. Or three: Tinkle the Pony. Which one?"
+
+
+@pytest.mark.parametrize(
+    ("answers", "questions", "last", "played"),
+    [
+        (["the second one"], 1, "Playing A Horse for Hire, from B.", "https://pod/hire.mp3"),
+        (["tinkle"], 1, "Playing Tinkle the Pony, from B.", "https://pod/tinkle.mp3"),
+        (["something else", "yes"], 2, "Playing The Farm, from B.", "https://pod/farm.mp3"),
+        (["banana", "one"], 2, "Playing The Stone Horse, from B.", "https://pod/stone.mp3"),
+        (["no"], 1, "Okay.", None),
+        (["banana", "no"], 2, "Okay.", None),
+        (
+            ["something else", "something else"],
+            2,
+            "That was all I have about horses. Say, tell me a story, for a different one.",
+            None,
+        ),
+        (["banana"] * 4, 4, "Ask me again when you know which story you want.", None),
+    ],
+)
+async def test_which_story(hass, horses, house, answers, questions, last, played):
+    house.answers.extend(answers)
+    assert await house.say("tell me a story about horses") == ""
+    assert house.said[0] == f"I have stories about horses. {WHICH}"
+    assert (len(house.said), house.said[-1]) == (questions + 1, last)
+    assert house.speaker.played == ([played] if played else [])
+    # Only what was played counts as told.
+    assert len(house.entry.runtime_data.book.played) == (1 if played else 0)
+
+
+async def test_nobody_says_which_story(hass, horses, house):
+    house.answers.append(None)
+    await house.say("tell me a story about horses")
+    assert len(house.said) == 1 and not house.speaker.played
+
+
+async def test_told_stories_come_last(hass, horses, house):
+    house.answers.extend(["one", "one"])
+    await house.say("tell me a story about horses")
+    await house.wait(890)
+    house.speaker.set("idle")
+    house.said.clear()
+    await house.say("tell me a story about ponies")
+    assert "One: Tinkle the Pony. Two: A Horse for Hire." in house.said[0]
+    assert "Stone Horse" not in house.said[0]
+
+
+async def test_a_story_that_is_named_is_told_at_once(hass, horses, house):
+    assert await house.say("tell me a story about the stone horse") == "Playing The Stone Horse, from B."
+    assert not house.said
+
+
+async def test_an_automation_gets_no_question(hass, horses, house):
+    await hass.services.async_call(
+        "bedtime_stories", "tell_story", {"satellite": SATELLITE, "topic": "horses"}, blocking=True
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert house.speaker.played == ["https://pod/stone.mp3"]
+
+
+async def test_a_satellite_that_cannot_ask_which(hass, horses, house):
+    hass.states.async_set(SATELLITE, "idle", {"supported_features": 1})
+    assert await house.say("tell me a story about horses") == "Playing The Stone Horse, from B."
+
+
+async def test_a_named_story_also_when_it_was_told(hass, horses, feeds, house):
+    house.entry.runtime_data.book.played.append("B/ahorseforhire/1/1")
+    assert await house.say("tell me a story about a horse for hire") == "Playing A Horse for Hire, from B."
+
+
+async def test_refusing_them_all_starts_nothing(hass, horses, house):
+    house.answers.extend(["I don't like any of them", None])
+    await house.say("tell me a story about horses")
+    assert house.said[1].startswith("Then maybe one of these. One: The Farm.") and not house.speaker.played
+
+
+async def test_the_feeds_are_read_once(hass, house, feeds):
+    teller, reads = house.entry.runtime_data, []
+    teller.book.stories = {}
+
+    async def refresh():
+        reads.append(1)
+
+    with patch.object(teller, "async_refresh", refresh):
+        assert "can't get to the stories" in await house.say("tell me a story about horses")
+    assert len(reads) == 1
