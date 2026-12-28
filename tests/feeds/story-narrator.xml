@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" version="2.0">
+  <channel>
+    <title>Our Own Stories</title>
+    <link>http://nas.local/stories</link>
+    <description>Stories told at home. Narrated with Breeze TTS 2, an AI-generated voice.</description>
+    <language>en</language>
+    <itunes:block>Yes</itunes:block>
+    <item>
+      <title>The Story of Miss Moppet</title>
+      <description>By Beatrix Potter. This is a Pussy called Miss Moppet, she thinks she has heard a mouse! This is the Mouse peeping out behind the cupboard, and making fun of Miss Moppet. He is not afraid of a kitten. This is Miss Moppet jumping just too late; she misses the Mouse and hits her own head. She thinks it is a very hard cu (Narrated with Breeze TTS 2, an AI-generated voice.)</description>
+      <enclosure url="http://nas.local/stories/the-story-of-miss-moppet.mp3" length="3023270" type="audio/mpeg" />
+      <guid isPermaLink="false">the-story-of-miss-moppet</guid>
+      <pubDate>Mon, 28 Dec 2026 00:32:09 +0000</pubDate>
+      <itunes:duration>126</itunes:duration>
+    </item>
+  </channel>
+</rss>
