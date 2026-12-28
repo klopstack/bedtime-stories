@@ -1,6 +1,7 @@
 """Feeds, and which story to tell."""
 
 import random
+from pathlib import Path
 
 import pytest
 
@@ -180,7 +181,7 @@ def test_order_of_parts(titles, want):
         now = s.following(now, them)
     assert told == want
 
-
+    
 def test_a_topic_is_in_the_story_and_not_in_the_credits():
     xml = feed(
         item("True Colors", about="With Ann Bo (Office Space, Blindspot). The hyena gets a coat."),
@@ -216,3 +217,11 @@ def test_a_named_story_of_another_length():
     assert [x["title"] for x in s.matching(ready, "cats", [])] == ["The Cat of the City"]
     # Also when it was told.
     assert s.matching(ready, "cat city", ["A/catcity/1/1"])[0]["title"] == "Cat City"
+    
+def test_the_feed_of_story_narrator():
+    """Made by https://github.com/klopstack/story-narrator."""
+    (found,) = s.read("Our Own Stories", (Path(__file__).parent / "feeds/story-narrator.xml").read_bytes())
+    assert found["title"] == "The Story of Miss Moppet"
+    assert found["url"] == "http://nas.local/stories/the-story-of-miss-moppet.mp3"
+    assert found["seconds"] == 126
+    assert "Beatrix Potter" in found["about"]
