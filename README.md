@@ -31,6 +31,26 @@ and install it. Or copy `custom_components/bedtime_stories` to the same folder i
 Then add "Bedtime Stories" under Settings > Devices & services. Choose the shows and how long a story may be. More shows can be added there with
 the address of their RSS feed.
 
+## Shows for an age
+
+Without these settings everybody hears every show. To change that:
+
+1. Give a show an age under "From age". Leave it empty for a show that everybody may hear.
+2. Add a listener for each person, with their age. They hear the shows for that age or younger. Single shows can be switched on or off for
+   them with "Also these shows" and "Never these shows".
+
+A listener is recognized by their voice, which needs Speaker ID (see above). A voice that is not recognized, and a person who is not a
+listener, hears only shows without an age. "Age for everybody else" in the settings changes that.
+
+- The voice that asks decides, not who else is in the room.
+- "Resume" goes on with what was stopped on that speaker, whoever says it: the player does that itself.
+- Voices can be mistaken for each other. Do not add a show that would do harm then.
+- An unfinished story of a show that somebody may not hear is not offered to them. It is there again when they may, unless they
+  heard another one since.
+- A show that is removed and added again is a new one: choose it again in the lists of the listeners.
+- A person whose entity gets another ID has to be chosen again.
+- The rating is yours: podcast feeds do not tell an age.
+
 ## Which speaker plays
 
 The media player with the same name as the satellite's device, Music Assistant's first. The name from before it was renamed counts, too: after moving a satellite to
@@ -58,6 +78,8 @@ data:
   how: continue # optional: new, next or continue
   person: person.anna # optional
 ```
+
+Without `person` it plays only what everybody may hear.
 
 `bedtime_stories.refresh` looks for new episodes now instead of once a day, and returns how many stories each show has.
 

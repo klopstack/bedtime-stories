@@ -20,13 +20,15 @@
   "options": {
     "step": {
       "init": {
-        "title": "Length of a story",
+        "title": "Settings for all shows",
         "data": {
           "shortest_minutes": "Shortest story",
-          "longest_minutes": "Longest story"
+          "longest_minutes": "Longest story",
+          "others_age": "Age for everybody else"
         },
         "data_description": {
-          "longest_minutes": "A story about a certain topic can be longer when there is no shorter one. It then says how long it takes."
+          "longest_minutes": "A story about a certain topic can be longer when there is no shorter one. It then says how long it takes.",
+          "others_age": "For a voice that is not recognized and for people who are not a listener here. They hear shows for this age or younger. With 0 they hear only shows without an age."
         }
       }
     },
@@ -43,11 +45,13 @@
           "data": {
             "name": "Name",
             "feed": "Address of the RSS feed",
+            "from_age": "From age",
             "shortest_minutes": "Shortest story",
             "longest_minutes": "Longest story"
           },
           "data_description": {
             "name": "As it should be spoken.",
+            "from_age": "Only listeners of this age or older hear it. Leave empty when it is for everybody.",
             "longest_minutes": "Only when it differs from the other shows."
           }
         },
@@ -57,11 +61,13 @@
           "data": {
             "name": "Name",
             "feed": "Address of the RSS feed",
+            "from_age": "From age",
             "shortest_minutes": "Shortest story",
             "longest_minutes": "Longest story"
           },
           "data_description": {
             "name": "As it should be spoken.",
+            "from_age": "Only listeners of this age or older hear it. Leave empty when it is for everybody.",
             "longest_minutes": "Only when it differs from the other shows."
           }
         }
@@ -72,6 +78,45 @@
         "feed_taken": "Another show has this address.",
         "lengths": "The shortest must be shorter than the longest.",
         "name_taken": "Another show has this name."
+      },
+      "abort": { "reconfigure_successful": "Changed." }
+    },
+    "listener": {
+      "entry_type": "Listener",
+      "initiate_flow": { "user": "Add listener", "reconfigure": "Change listener" },
+      "step": {
+        "user": {
+          "title": "Add a listener",
+          "description": "Recognized by their voice. They hear the shows for their age or younger.",
+          "data": {
+            "person": "Person",
+            "age": "Age",
+            "also_shows": "Also these shows",
+            "never_shows": "Never these shows"
+          },
+          "data_description": {
+            "also_shows": "Although they are for older listeners.",
+            "never_shows": "Although they are for this age."
+          }
+        },
+        "reconfigure": {
+          "title": "Change a listener",
+          "description": "Recognized by their voice. They hear the shows for their age or younger.",
+          "data": {
+            "person": "Person",
+            "age": "Age",
+            "also_shows": "Also these shows",
+            "never_shows": "Never these shows"
+          },
+          "data_description": {
+            "also_shows": "Although they are for older listeners.",
+            "never_shows": "Although they are for this age."
+          }
+        }
+      },
+      "error": {
+        "both": "A show cannot be in both lists.",
+        "person_taken": "This person is a listener already."
       },
       "abort": { "reconfigure_successful": "Changed." }
     }
@@ -90,7 +135,7 @@
         "satellite": { "name": "Voice assistant", "description": "Where to tell it." },
         "topic": { "name": "Topic", "description": "One or two words the story is about." },
         "how": { "name": "Which", "description": "When left out, it asks first whether to go on with an unfinished story." },
-        "person": { "name": "Person", "description": "Who listens, to go on with their last story." }
+        "person": { "name": "Person", "description": "Who listens: for their last story, and the shows for their age." }
       }
     },
     "refresh": {

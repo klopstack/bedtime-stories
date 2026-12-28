@@ -78,3 +78,57 @@ async def test_change_a_show(hass, entry):
     )
     assert got["reason"] == "reconfigure_successful"
     assert dict(entry.subentries[old.subentry_id].data) == {"feed": "https://a", "longest_minutes": 50}
+
+
+async def listener(hass, entry, data, old=None):
+    """Fill in the form."""
+    context = {"source": SOURCE_USER}
+    if old:
+        context = {"source": SOURCE_RECONFIGURE, "subentry_id": old.subentry_id}
+    flow = await hass.config_entries.subentries.async_init((entry.entry_id, "listener"), context=context)
+    return flow, await hass.config_entries.subentries.async_configure(flow["flow_id"], data)
+
+
+async def test_listeners(hass, entry):
+    hass.states.async_set("person.anna", "home", {"friendly_name": "Anna"})
+    a, b = (show.subentry_id for show in entry.get_subentries_of_type("show"))
+    data = {"person": "person.anna", "age": 8, "also_shows": [a], "never_shows": [a, b]}
+    flow, got = await listener(hass, entry, data)
+    assert got["errors"] == {"base": "both"}
+    data["never_shows"] = [b]
+    got = await hass.config_entries.subentries.async_configure(flow["flow_id"], data)
+    assert got["type"] is FlowResultType.CREATE_ENTRY
+    anna = entry.get_subentries_of_type("listener")[0]
+    assert (anna.title, dict(anna.data)) == ("Anna", data)
+    _, got = await listener(hass, entry, {"person": "person.anna", "age": 9})
+    assert got["errors"] == {"person": "person_taken"}
+
+    # A show can still be added, with a listener there and with the same name.
+    flow = await hass.config_entries.subentries.async_init((entry.entry_id, "show"), context={"source": SOURCE_USER})
+    got = await hass.config_entries.subentries.async_configure(flow["flow_id"], {"name": "Anna", "feed": "https://a"})
+    assert got["errors"] == {"feed": "feed_taken"}
+
+    # A show that was removed is not suggested any more.
+    hass.config_entries.async_remove_subentry(entry, b)
+    flow = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, "listener"), context={"source": SOURCE_RECONFIGURE, "subentry_id": anna.subentry_id}
+    )
+    suggested = {str(key): (key.description or {}).get("suggested_value") for key in flow["data_schema"].schema}
+    assert suggested == {"person": "person.anna", "age": 8, "also_shows": [a], "never_shows": []}
+    got = await hass.config_entries.subentries.async_configure(flow["flow_id"], suggested | {"age": 9})
+    assert got["reason"] == "reconfigure_successful"
+    assert entry.subentries[anna.subentry_id].data["age"] == 9
+
+
+async def test_age_of_a_show_and_of_everybody_else(hass, entry, feeds):
+    feeds["https://new"] = feeds["https://a"]
+    flow = await hass.config_entries.subentries.async_init((entry.entry_id, "show"), context={"source": SOURCE_USER})
+    await hass.config_entries.subentries.async_configure(
+        flow["flow_id"], {"name": "New", "feed": "https://new", "from_age": 8}
+    )
+    assert list(entry.subentries.values())[-1].data["from_age"] == 8
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"shortest_minutes": 5, "longest_minutes": 40, "others_age": 6}
+    )
+    assert entry.options["others_age"] == 6
