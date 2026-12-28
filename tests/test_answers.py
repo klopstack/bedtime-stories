@@ -2,7 +2,7 @@
 
 import pytest
 
-from custom_components.bedtime_stories.answers import understand
+from custom_components.bedtime_stories.answers import understand, understand_choice
 
 
 @pytest.mark.parametrize(
@@ -100,3 +100,79 @@ def test_answer(title, said, want):
 )
 def test_next_or_continue(said, unfinished, want):
     assert understand(said, "The Barn", unfinished) == want
+
+
+TITLES = ["The Kite That Went To The Moon", "Bobby's Robot Rocket Launch Party", "Rabbit and the Moon Man"]
+
+
+@pytest.mark.parametrize(
+    ("said", "want"),
+    [
+        ("One.", 0),
+        ("won", 0),
+        ("the first one", 0),
+        ("number one please", 0),
+        ("I think number one", 0),
+        ("two", 1),
+        ("To.", 1),
+        ("too", 1),
+        ("the second one please", 1),
+        ("um, number two", 1),
+        ("I want to hear the second one", 1),
+        ("no, two", 1),
+        ("three", 2),
+        ("free", 2),
+        ("the last one", 2),
+        ("Can we do the third one?", 2),
+        ("the rocket one", 1),
+        ("Bobby's robot rocket launch party", 1),
+        ("the one with the kite", 0),
+        ("the moon man", 2),
+        ("rabbit", 2),
+        ("the one about the moon", "unclear"),
+        ("one or two", "unclear"),
+        ("not the first one", "unclear"),
+        ("not the rocket one", "unclear"),
+        ("yes", "unclear"),
+        ("banana", "unclear"),
+        ("you pick", 0),
+        ("surprise me", 0),
+        ("I don't know", 0),
+        ("any of them", 0),
+        ("something else", "other"),
+        ("none of those", "other"),
+        ("no, a different one", "other"),
+        ("the other one", "other"),
+        ("what else do you have", "other"),
+        ("more", "other"),
+        ("I don't want those, others please", "other"),
+        ("no", "none"),
+        ("no thank you", "none"),
+        ("stop", "none"),
+        ("never mind", "none"),
+        ("I don't want a story", "none"),
+        ("no more stories", "none"),
+        ("good night", "none"),
+    ],
+)
+def test_which_one(said, want):
+    assert understand_choice(said, TITLES) == want
+
+
+@pytest.mark.parametrize(
+    ("titles", "said", "want"),
+    [
+        (["The Fox"], "yes please", 0),
+        (["The Fox"], "no", "none"),
+        (["The Fox"], "something else", "other"),
+        (["The Fox", "The Three Bears"], "three", 1),
+        (["The Fox", "The Hen"], "three", "unclear"),
+        (["The Fox", "The Three Bears"], "the three bears", 1),
+        (["The Fox", "The Three Bears"], "the last one", 1),
+        (["Two Moons", "The Fox", "One Bear"], "one", 0),
+        (["Two Moons", "The Fox", "One Bear"], "two moons", 0),
+        (["The Horse", "The Horse Fair"], "the horse fair", 1),
+    ],
+)
+def test_which_one_of_others(titles, said, want):
+    assert understand_choice(said, titles) == want

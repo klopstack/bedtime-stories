@@ -4,7 +4,9 @@ Say "tell me a story" to a voice assistant, and it plays a real one, told by a n
 Never one that a language model makes up.
 
 - **"Tell me a story."** One that was not told yet, not too long, and no Christmas in June.
-- **"Tell me a story about dragons."** Of any length if there is no short one; it then says how long it takes.
+- **"Tell me a story about dragons."** It names up to three and asks which one. Answer with the number or a word of the title, or say "you pick",
+  "something else" for others, or "no". When there is only one, or you name a title, it starts at once. Stories of the usual length come first; if there
+  are none it takes a longer one and says how long it takes.
 - **"Stop."** Next time it asks: "Do you want a new story, or do you want to keep going with The Runaway Dog?"
 - **"The next part."** Serials play in order, from one evening to the next.
 - After the story it is quiet, also when the player's autoplay would go on with something else.

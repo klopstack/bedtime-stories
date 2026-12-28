@@ -179,3 +179,21 @@ def test_order_of_parts(titles, want):
         told.append((now["volume"], now["part"]))
         now = s.following(now, them)
     assert told == want
+
+
+def test_a_topic_is_in_the_story_and_not_in_the_credits():
+    xml = feed(
+        item("True Colors", about="With Ann Bo (Office Space, Blindspot). The hyena gets a coat."),
+        item("The Cake", about="A mouse bakes. This story is sponsored by Rocket Shoes."),
+        item("Cry Baby Moon", about="It rains."),
+        item("The Launch", about="An astronaut goes up."),
+        item("Space Mice", about="They squeak."),
+    )
+    ready = s.prepare({"A": s.read("A", xml)}, {"A": (4, 26)})
+    assert next(x["title"] for x in s.matching(ready, "outer space", [])) == "Space Mice"
+    assert {x["title"] for x in s.matching(ready, "space", [])} == {"Space Mice", "Cry Baby Moon", "The Launch"}
+    # Somebody who wants the moon does not want any rocket.
+    assert [x["title"] for x in s.matching(ready, "the moon", [])] == ["Cry Baby Moon"]
+    assert s.matching(ready, "", []) == []
+    # What was told comes last, however well it fits.
+    assert s.matching(ready, "space", ["A/spacemice/1/1"])[-1]["title"] == "Space Mice"
